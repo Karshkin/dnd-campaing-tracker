@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { mkdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { chromium } from "playwright";
@@ -143,9 +145,21 @@ try {
   const longMap = await insert(director, "maps", { name: "Greenest", description: "La villa se extiende junto al río. ".repeat(22) });
   const shortMap = await insert(director, "maps", { name: "Puerto", description: "La costa al amanecer." });
   const dot = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aS3sAAAAASUVORK5CYII=", "base64");
+  const captureDir = process.env.TRACKER_ATLAS_CAPTURE_DIR;
+  const captureMap = process.env.TRACKER_ATLAS_CAPTURE_MAP;
+  if (captureDir) await mkdir(captureDir, { recursive: true });
+  async function capture(atlasPage, name) {
+    if (!captureDir) return;
+    await atlasPage.evaluate(async () => {
+      await document.fonts.ready;
+      await document.querySelector(".atlas-image-plane img").decode();
+      window.scrollTo(0, 0);
+    });
+    await atlasPage.screenshot({ path: join(captureDir, name + ".jpg"), fullPage: true, type: "jpeg", quality: 84 });
+  }
   for (const record of [map, longMap, shortMap]) {
     const mapPath = `maps/${record.id}/${randomUUID()}.png`;
-    ok(await director.storage.from("campaign-files").upload(mapPath, new Blob([dot], { type: "image/png" })));
+    ok(await director.storage.from("campaign-files").upload(mapPath, new Blob([record.id === map.id && captureMap ? await readFile(captureMap) : dot], { type: "image/png" })));
     cleanup.push(() => admin.storage.from("campaign-files").remove([mapPath]));
     ok(await director.from("maps").update({ is_active: true, file_path: mapPath }).eq("id", record.id));
   }
@@ -436,6 +450,82 @@ try {
   await page.getByRole("button", { name: /Gestionar mapas|Administrar mapas|Gestión de mapas/i }).click();
   await page.getByRole("dialog").waitFor();
   await page.getByRole("dialog").getByRole("button", { name: "Cerrar", exact: true }).click();
+  const routePanel = page.locator(".atlas-routes");
+  const routeSummary = routePanel.locator("summary").first();
+  const routeSelect = headingActions.getByLabel("Mapa", { exact: true });
+  const trace = plane.locator("polyline");
+  await routeSummary.click();
+  await routePanel.getByRole("button", { name: path.name, exact: true }).waitFor();
+  assert.equal(await routePanel.count(), 1);
+  assert.equal(await page.locator(".atlas-map").count(), 1);
+  await routePanel.getByRole("button", { name: "Trazar ruta" }).click();
+  await routePanel.getByLabel("Nombre", { exact: true }).fill("Ruta del faro");
+  await routePanel.locator("form select").nth(0).selectOption(String(places[0].id));
+  const cityPoint = ok(await director.from("points_of_interest").select("id,longitude,latitude").eq("map_id",map.id).eq("poi_type","city").single());
+  await routePanel.locator("form select").nth(1).selectOption(String(cityPoint.id));
+  const writeRequests = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && new URL(request.url()).pathname.endsWith("/campaign_map_routes")) writeRequests.push(request);
+  });
+  await routePanel.locator("form").evaluate((form) => {
+    form.requestSubmit();
+    form.requestSubmit();
+  });
+  await routePanel.getByRole("button", { name: "Ruta del faro", exact: true }).waitFor();
+  const coordinates = `${places[0].longitude},${places[0].latitude} ${cityPoint.longitude},${cityPoint.latitude}`;
+  await trace.waitFor({ state: "attached" });
+  assert.equal(await trace.getAttribute("points"), coordinates);
+  await page.getByRole("button", { name: "Acercar", exact: true }).click();
+  await page.locator(".atlas-canvas").press("ArrowLeft");
+  await page.getByRole("button", { name: "Pantalla completa", exact: true }).click();
+  await trace.waitFor({ state: "attached" });
+  assert.equal(await trace.getAttribute("points"), coordinates);
+  await page.getByRole("button", { name: "Salir de pantalla completa", exact: true }).click();
+
+  const routeEntry = routePanel.locator("li").filter({ has: page.getByRole("button", { name: "Ruta del faro", exact: true }) });
+  await routeEntry.getByRole("button", { name: "Editar ruta" }).click();
+  await routePanel.getByLabel("Nombre", { exact: true }).fill("Ruta del faro revisada");
+  await routePanel.getByRole("button", { name: "Guardar ruta" }).click();
+  await routePanel.getByRole("button", { name: "Ruta del faro revisada", exact: true }).waitFor();
+  await page.reload();
+  await routeSelect.selectOption(String(map.id));
+  await routeSummary.click();
+  await routePanel.getByRole("button", { name: "Ruta del faro revisada", exact: true }).click();
+  await trace.waitFor({ state: "attached" });
+  assert.equal(await trace.getAttribute("points"), coordinates);
+  assert.equal(await routePanel.locator("ul > li").count(), 2);
+  const persistedRoutes = ok(await director.from("campaign_map_routes").select("id").eq("map_id",map.id));
+  assert.deepEqual((await routePanel.locator("[data-route-id]").evaluateAll((rows) =>
+    rows.map((row) => row.dataset.routeId))).sort(), persistedRoutes.map(({ id }) => id).sort());
+  assert.equal(writeRequests.length, 1);
+  assert.equal(persistedRoutes.length, 2);
+  await capture(page, "rutas-director-escritorio");
+
+  for (const target of [longMap, shortMap, longMap]) {
+    await routeSelect.selectOption(String(target.id));
+    await routeSummary.click();
+    const empty = routePanel.getByText("No hay rutas visibles en este mapa.", { exact: true });
+    await empty.waitFor();
+    assert.equal(await empty.count(), 1);
+    assert.equal(await routePanel.count(), 1);
+    assert.equal(await page.locator(".atlas-map").count(), 1);
+    assert.equal(await trace.count(), 0);
+  }
+  await capture(page, "rutas-mapa-vacio");
+  assert.equal(ok(await director.from("campaign_map_routes").select("id").eq("map_id",map.id)).length, 2);
+  await routeSelect.selectOption(String(map.id));
+  await routeSummary.click();
+  assert.equal(await trace.count(), 0);
+  const editedRoute = routePanel.locator("li").filter({ has: page.getByRole("button", { name: "Ruta del faro revisada", exact: true }) });
+  await editedRoute.getByRole("button", { name: "Eliminar ruta" }).click();
+  await editedRoute.getByRole("button", { name: "Confirmar eliminación" }).click();
+  await editedRoute.waitFor({ state: "detached" });
+  await page.reload();
+  await routeSelect.selectOption(String(map.id));
+  await routeSummary.click();
+  await routePanel.getByRole("button", { name: path.name, exact: true }).waitFor();
+  assert.equal(await routePanel.getByRole("button", { name: "Ruta del faro revisada", exact: true }).count(), 0);
+  await insert(director, "campaign_map_routes", { ...path, name: "Camino público", waypoints: [places[0].id,cityPoint.id] });
   await page.locator('summary[aria-label="Buscar en la campaña"]').click();
   await page.getByRole("searchbox").fill("Vigía");
   await page.getByRole("button", { name: /Vigía/ }).click();
@@ -530,6 +620,20 @@ try {
   await playerPage.locator('input[type="password"]').fill(password);
   await playerPage.locator('button[type="submit"]').click();
   await playerPage.getByRole("heading", { name: "Atlas de campaña", exact: true }).waitFor();
+  const desktop = playerPage.viewportSize();
+  await playerPage.setViewportSize({ width: 390, height: 844 });
+  await playerPage.locator("#atlas-map-select").selectOption(String(map.id));
+  const playerRoutes = playerPage.locator(".atlas-routes");
+  await playerRoutes.locator("summary").click();
+  const publicRoute = playerRoutes.getByRole("button", { name: "Camino público", exact: true });
+  await publicRoute.click();
+  await playerPage.locator(".atlas-image-plane polyline").waitFor({ state: "attached" });
+  assert.equal(await playerRoutes.count(), 1);
+  assert.equal(await playerRoutes.getByRole("button", { name: path.name, exact: true }).count(), 0);
+  assert.equal(await playerRoutes.getByRole("button", { name: /Trazar ruta|Editar ruta|Eliminar ruta/ }).count(), 0);
+  assert.ok(await playerPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await capture(playerPage, "rutas-jugador-movil");
+  await playerPage.setViewportSize(desktop);
   await playerPage.getByRole("button", { name: "Crónica de aventuras", exact: true }).click();
   await playerPage.getByRole("heading", { name: "Epílogo", exact: true }).waitFor();
   assert.equal(await playerPage.getByText("Solo DM", { exact: true }).count(), 0);

@@ -383,3 +383,21 @@
 .turn-label { color: var(--heading-color, var(--accent)); font-weight: 700; }
 .combat-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 5rem),1fr)); gap: .7rem; }
 .combat-stats input { min-width: 0; }
+
+.atlas-routes {
+  margin-block: 1rem;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  min-width: 0;
+}
+
+.atlas-routes > summary {
+  cursor: pointer;
+  font-weight: 700;
+  padding: .65rem .85rem;
+}
+
+.atlas-routes-content {
+  padding: 0 .85rem .85rem;
+  overflow-wrap: anywhere;
+}
