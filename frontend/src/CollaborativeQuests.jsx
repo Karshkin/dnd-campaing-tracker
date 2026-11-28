@@ -1,3 +1,6 @@
+import { SideDialog } from "./CampaignShell";
+import { useCreateAction } from "./ActionDialog";
+import { Plus as CreateIcon } from "lucide-react";
 import { VisibilityEditor } from "./VisibilityEditor";
 import { useState } from "react";
 import { campaignChronicle } from "./campaign";
@@ -73,6 +76,7 @@ function QuestEditor({ entry, authors, director, sessions, choices, mutation, on
 export function CollaborativeQuests({ data, director, authors, characters, entities, userId, mutation, sessionState }) {
   const [status, setStatus] = useState("");
   const [editing, setEditing] = useState(null);
+  useCreateAction("quest", director || authors.length > 0, () => setEditing({}));
   const choices = {
     participants: characters, npc_ids: entities.npc_id, organization_ids: entities.organization_id,
     creature_ids: entities.creature_id, place_ids: entities.place_id,
@@ -81,10 +85,13 @@ export function CollaborativeQuests({ data, director, authors, characters, entit
   return <section className="chronicle-flow">
     <div className="chronicle-actions">
       <SelectRow label="Estado oficial" rows={toRows(states)} value={status} onChange={setStatus} empty="Todos" />
-      {(director || authors.length > 0) && <button type="button" onClick={() => setEditing({})}>Nueva misión</button>}
+      {(director || authors.length > 0) && <button type="button" onClick={() => setEditing({})}><CreateIcon size={17} aria-hidden="true" /> Nueva misión</button>}
     </div>
-    {editing && <QuestEditor key={editing.id ?? "new"} entry={editing} authors={authors} director={director}
-      choices={choices} sessions={data.sessions} mutation={mutation} onDone={() => setEditing(null)} />}
+    {editing && <SideDialog title={editing.id ? "Editar" : "Nueva misión"} guardChanges close={() => setEditing(null)}>
+      <QuestEditor key={editing.id ?? "new"} entry={editing} authors={authors} director={director}
+      choices={choices} sessions={data.sessions} mutation={mutation} onDone={() => setEditing(null)} />
+    {mutation.error && <p role="alert">{mutation.error}</p>}
+    </SideDialog>}
     <div className="quest-groups">{visibleGroups.map(([id, label]) => {
       const quests = data.quests.filter((row) => row.status === id);
       return <section key={id} className="quest-group" aria-labelledby={`quest-group-${id}`}>

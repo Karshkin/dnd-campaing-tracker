@@ -1,3 +1,6 @@
+import { CreationIntent, useCreateAction } from "./ActionDialog";
+import { useContext } from "react";
+import { Plus as CreateIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { PageHeader } from "./CampaignShell";
 import { useEffect, useCallback, useLayoutEffect, useRef, useState } from "react";
@@ -225,6 +228,14 @@ export function Chronicle({ campaignId, director, characters, organizations, all
   const [closing, setClosing] = useState(null);
   const [chapterEdit, setChapterEdit] = useState(null);
   const [current, setCurrent] = useState(null);
+  const createIntent = useContext(CreationIntent);
+  useCreateAction("session", director && Boolean(data), () => {
+    setSection("sessions"); setEditing(emptySession); setClosing(null);
+  });
+  useEffect(() => {
+    if (createIntent?.action === "quest") setSection("quests");
+    if (createIntent?.action === "diary") setSection("archive");
+  }, [createIntent]);
   useEffect(() => {
     if (!requestedDiary) return;
     setSearch("");
@@ -287,7 +298,7 @@ export function Chronicle({ campaignId, director, characters, organizations, all
         <SelectRow label="Capítulo" rows={data.chapters} value={chapter} onChange={setChapter} empty="Todos" />
         <SelectRow label="Estado de sesión" rows={rows(states).filter(({ id }) => director || id !== "draft")}
           value={status} onChange={setStatus} empty="Todos" />
-        {director && <button type="button" onClick={() => { setEditing(emptySession); setClosing(null); }}>Nueva sesión</button>}
+        {director && <button type="button" onClick={() => { setEditing(emptySession); setClosing(null); }}><CreateIcon size={17} aria-hidden="true" /> Nueva sesión</button>}
       </div>
       {editing && <SessionEditor key={editing.id ?? "new"} session={editing} data={data} entities={entities}
         characters={characters} busy={mutation.busy} onCancel={() => setEditing(null)} onSave={async (payload) => {

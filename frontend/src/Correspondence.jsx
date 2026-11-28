@@ -1,3 +1,6 @@
+import { SideDialog } from "./CampaignShell";
+import { useCreateAction } from "./ActionDialog";
+import { Plus as CreateIcon } from "lucide-react";
 import { useCallback, useState } from "react";
 import { campaignChronicle, groupInventory, supabase } from "./campaign";
 import { CommentAuthor } from "./CampaignComments";
@@ -132,6 +135,7 @@ function DocumentLinks({ document, editable }) {
 
 export function Correspondence({ director, authors, characters, userId }) {
   const [editing, setEditing] = useState(null);
+  useCreateAction("document", director || authors.length > 0, () => setEditing({}));
   const [selected, setSelected] = useState(null);
   const [unreadOnly, setUnreadOnly] = useState(false);
   const load = useCallback(async () => {
@@ -151,18 +155,21 @@ export function Correspondence({ director, authors, characters, userId }) {
   const filtered = data.documents.filter(({ id }) => !unreadOnly || !data.receipts.has(id)).slice().reverse();
   return <section className="card chronicle-flow"><h2>Correspondencia</h2>
     <div className="chronicle-actions">
-      {(director || authors.length > 0) && <button type="button" onClick={() => setEditing({})}>Redactar documento</button>}
+      {(director || authors.length > 0) && <button type="button" onClick={() => setEditing({})}><CreateIcon size={17} aria-hidden="true" /> Redactar documento</button>}
       <label><input type="checkbox" checked={unreadOnly} onChange={(event) => setUnreadOnly(event.target.checked)} /> Solo sin leer</label>
     </div>
     {mutation.error && <p role="alert">{mutation.error}</p>}
-    {editing && <Composer key={editing.id ?? "new"} entry={editing} authors={authors} director={director} characters={characters}
+    {editing && <SideDialog title={editing.id ? "Editar" : "Redactar documento"} guardChanges close={() => setEditing(null)}>
+      <Composer key={editing.id ?? "new"} entry={editing} authors={authors} director={director} characters={characters}
       groups={data.groups} sessions={data.sessions} busy={mutation.busy} cancel={() => setEditing(null)}
       save={async (draft) => {
         if (await mutation.run(async () => {
           const row = await campaignChronicle.save("campaign_documents", draft, editing.id);
           setSelected(row.id);
         })) setEditing(null);
-      }} />}
+      }} />
+    {mutation.error && <p role="alert">{mutation.error}</p>}
+    </SideDialog>}
     <ul className="chronicle-list">{filtered.map((row) => <li key={row.id}>
       <button type="button" aria-pressed={row.id === selected} onClick={() => setSelected(row.id)}>{row.title}</button>
       {" · "}{types[row.kind]}{!data.receipts.has(row.id) && " · Sin leer"}

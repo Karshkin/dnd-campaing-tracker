@@ -1,3 +1,7 @@
+import { SideDialog } from "./CampaignShell";
+import { useCreateAction } from "./ActionDialog";
+import { Plus as CreateIcon } from "lucide-react";
+import { CurrencyAmount, ItemCategoryIcon } from "./InventoryIcons";
 import { useCallback, useRef, useState } from "react";
 import { campaignChronicle, supabase } from "./campaign";
 import { useCampaignMutation, useCampaignQuery } from "./ChronicleControls";
@@ -126,13 +130,14 @@ function Trade({ product, traders, onChange }) {
       <button disabled={mutation.busy || !character || (mode === "buy" && !product.stock)}>Confirmar {mode === "buy" ? "compra" : "venta"}</button>
     </div>
     {(inventory.error || mutation.error) && <p role="alert">{inventory.error || mutation.error}</p>}
-    {receipt && <p role="status">Operación registrada · {receipt.total} {coins[receipt.denomination]}</p>}
+    {receipt && <p role="status">Operación registrada · <CurrencyAmount amount={receipt.total} denomination={receipt.denomination} /></p>}
   </form>;
 }
 
 export function Merchants({ director, traders, characters, npcs, factions }) {
   const [selected,setSelected] = useState(null);
   const [shopDraft,setShopDraft] = useState(null);
+  useCreateAction("shop", director, () => setShopDraft({}));
   const [productDraft,setProductDraft] = useState(null);
   const load = useCallback(async () => {
     const [shops,products,history,places] = await Promise.all([
@@ -161,15 +166,18 @@ export function Merchants({ director, traders, characters, npcs, factions }) {
         <option value="">Seleccionar tienda</option>
         {data.shops.map(({ id,name }) => <option key={id} value={id}>{name}</option>)}
       </select></label>
-      {director && <button type="button" onClick={() => setShopDraft({})}>Crear tienda</button>}
+      {director && <button type="button" onClick={() => setShopDraft({})}><CreateIcon size={17} aria-hidden="true" /> Crear tienda</button>}
     </div>
-    {shopDraft && <ShopEditor key={shopDraft.id ?? "new"} shop={shopDraft} npcs={npcs} places={data.places} factions={factions}
+    {shopDraft && <SideDialog title={shopDraft.id ? "Editar" : "Crear tienda"} guardChanges close={() => setShopDraft(null)}>
+      <ShopEditor key={shopDraft.id ?? "new"} shop={shopDraft} npcs={npcs} places={data.places} factions={factions}
       close={() => setShopDraft(null)} busy={mutation.busy} save={async (fields) => {
         if (await mutation.run(async () => {
           const row = await campaignChronicle.save("campaign_shops",fields,shopDraft.id);
           setSelected(row.id);
         })) setShopDraft(null);
-      }} />}
+      }} />
+    {mutation.error && <p role="alert">{mutation.error}</p>}
+    </SideDialog>}
     {shop && <section className="chronicle-panel chronicle-flow">
       <h3>{shop.name}</h3>
       <p>{[npcs.find(({ id }) => id === shop.npc_id)?.name, data.places.find(({ id }) => id === shop.place_id)?.title]
@@ -179,7 +187,7 @@ export function Merchants({ director, traders, characters, npcs, factions }) {
         <VisibilityEditor kind="campaign_shops" id={shop.id} characters={characters} />
         <div className="row">
           <button type="button" onClick={() => setShopDraft(shop)}>Editar tienda</button>
-          <button type="button" onClick={() => setProductDraft({})}>Añadir producto</button>
+          <button type="button" onClick={() => setProductDraft({})}><CreateIcon size={17} aria-hidden="true" /> Añadir producto</button>
         </div>
       </>}
       {productDraft && <ProductEditor key={productDraft.id ?? "new"} product={productDraft} close={() => setProductDraft(null)}
@@ -190,11 +198,11 @@ export function Merchants({ director, traders, characters, npcs, factions }) {
         }} />}
       <ul className="chronicle-list">{data.products.filter(({ shop_id }) => shop_id === shop.id).map((product) => <li className="chronicle-panel" key={product.id}>
         <h4>{product.name}</h4>
-        {product.image && <img className="merchant-product-image" src={product.image} alt={product.name} width={120} height={120}
-          style={{ objectFit: "cover" }} />}
+        {product.image ? <img className="merchant-product-image" src={product.image} alt={product.name} width={120} height={120}
+          style={{ objectFit: "cover" }} /> : <ItemCategoryIcon name={product.name} />}
         <p>{product.description}</p>
-        <p>{product.price} {coins[product.denomination]} · {product.stock} en existencias
-          {product.sell_price > 0 && ` · Recompra de lotes propios hasta ${product.sell_price} ${coins[product.denomination]}`}</p>
+        <p><CurrencyAmount amount={product.price} denomination={product.denomination} /> · {product.stock} en existencias
+          {product.sell_price > 0 && <> · Recompra de lotes propios hasta <CurrencyAmount amount={product.sell_price} denomination={product.denomination} /></>}</p>
         {director && <div className="row">
           <button type="button" onClick={() => setProductDraft(product)}>Editar producto</button>
           <label>Imagen del producto <input type="file" accept={Object.keys(extensions).join(",")} disabled={mutation.busy}
@@ -208,7 +216,7 @@ export function Merchants({ director, traders, characters, npcs, factions }) {
       </li>)}</ul>
     </section>}
     <details><summary>Historial de operaciones</summary>
-      <ul>{data.history.map((row) => <li key={row.id}>{row.operation === "buy" ? "Compra" : "Venta"} · {row.quantity} × {row.product_name} · {row.total} {coins[row.denomination]}</li>)}</ul>
+      <ul>{data.history.map((row) => <li key={row.id}>{row.operation === "buy" ? "Compra" : "Venta"} · {row.quantity} × {row.product_name} · <CurrencyAmount amount={row.total} denomination={row.denomination} /></li>)}</ul>
     </details>
   </section>;
 }

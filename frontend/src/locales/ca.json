@@ -1,4 +1,5 @@
 {
+  "currency": {"cp": {"name": "Coure", "short": "pc"}, "sp": {"name": "Plata", "short": "pp"}, "ep": {"name": "Electre", "short": "pe"}, "gp": {"name": "Or", "short": "po"}, "pp": {"name": "Platí", "short": "ppt"}},
   "app": {
     "title": "Crònica de campanya",
     "subtitle": "Tom d’aventures"
@@ -40,6 +41,8 @@
     "removeError": "No s’ha pogut treure el membre."
   },
   "nav": {
+    "inventoryPersonal": "Personal",
+    "inventoryGroup": "De grup",
     "calendar": "Calendari",
     "encounters": "Trobades",
     "merchants": "Botigues i comerciants",
@@ -49,7 +52,7 @@
     "language": "Idioma",
     "locations": "Localitzacions i mapes",
     "chronicle": "Crònica d’aventures",
-    "inventory": "Inventari de grup",
+    "inventory": "Inventari",
     "resources": "Recursos",
     "characters": "Personatges",
     "bestiary": "Bestiari",
@@ -85,6 +88,9 @@
     "empty": "Cap coincidència"
   },
   "shell": {
+    "closeDialog": "Tanca",
+    "discardChanges": "Vols descartar els canvis sense desar?",
+    "create": "Crea",
     "search": "Cerca a la campanya",
     "noResults": "Sense resultats",
     "notices": "Novetats",

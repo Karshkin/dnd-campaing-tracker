@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { Bell, BookOpen, ChevronDown, CircleUser, LogOut, Search, X } from "lucide-react";
+import { Bell, BookOpen, Plus, ChevronDown, CircleUser, LogOut, Search, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 export function PageHeader({ title, description, actions }) {
@@ -48,7 +48,7 @@ function CampaignSearch({ entries }) {
   </details>;
 }
 
-export function AppHeader({ campaign, emblem, selector, user, entries, notices, preferences, logout, authActions }) {
+export function AppHeader({ campaign, emblem, selector, user, entries, notices, preferences, logout, authActions, createActions = [], onCreate }) {
   const { t } = useTranslation();
   return <header className="app-header">
     <div className="app-identity">
@@ -58,6 +58,19 @@ export function AppHeader({ campaign, emblem, selector, user, entries, notices, 
     {campaign && <div className="header-campaign">{selector}</div>}
     <div className="header-actions">
       {campaign ? <>
+        {createActions.length > 0 && <details className="header-popover">
+          <summary><Plus size={18} aria-hidden="true" /> {t("shell.create")}</summary>
+          <div className="header-panel">
+            {[...new Set(createActions.map(({ group }) => group))].map((group) => <div key={group}>
+              <strong>{group}</strong>
+              <ul className="header-results">{createActions.filter((action) => action.group === group).map((action) =>
+                <li key={action.action}><button type="button" onClick={(event) => {
+                  event.currentTarget.closest("details").open = false;
+                  onCreate(action);
+                }}>{action.label}</button></li>)}</ul>
+            </div>)}
+          </div>
+        </details>}
         <CampaignSearch entries={entries} />
         <details className="header-popover">
           <summary aria-label={t("shell.notices")}><Bell size={20} aria-hidden="true" /></summary>
@@ -82,12 +95,29 @@ export function AppHeader({ campaign, emblem, selector, user, entries, notices, 
   </header>;
 }
 
-export function SideDialog({ title, close, children }) {
+export function SideDialog({ title, close, children, guardChanges = false }) {
+  const { t } = useTranslation();
   const ref = useRef(null);
-  useEffect(() => { ref.current.showModal(); }, []);
-  return <dialog className="side-dialog" aria-label={title} ref={ref} onCancel={close}>
+  const changed = useRef(false);
+  useEffect(() => {
+    const dialog = ref.current;
+    const previousFocus = document.activeElement;
+    dialog.showModal();
+    return () => {
+      dialog.close();
+      if (previousFocus?.isConnected) previousFocus.focus();
+    };
+  }, []);
+
+  function dismiss(event) {
+    event.preventDefault();
+    if (!guardChanges || !changed.current || window.confirm(t("shell.discardChanges"))) close();
+  }
+
+  return <dialog className="side-dialog" aria-label={title} ref={ref} onCancel={dismiss}
+    onChange={() => { if (guardChanges) changed.current = true; }}>
     <div className="dialog-heading"><h2>{title}</h2>
-      <button type="button" aria-label="Cerrar" onClick={close}><X size={20} aria-hidden="true" /></button>
+      <button type="button" aria-label={t("shell.closeDialog")} onClick={dismiss}><X size={20} aria-hidden="true" /></button>
     </div>
     {children}
   </dialog>;
