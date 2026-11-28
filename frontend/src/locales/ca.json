@@ -4,8 +4,14 @@
     "subtitle": "Tom d’aventures"
   },
   "campaigns": {
+    "issueInvitation": "Genera un enllaç",
+    "revokeInvitation": "Revoca l’enllaç",
+    "invitationRevoked": "Enllaç revocat.",
+    "invitationHelp": "L’enllaç caduca al cap de 30 dies. Generar-ne un altre revoca l’anterior. Copia’l abans de sortir de la pàgina.",
+    "invitationUnavailable": "La invitació no està disponible. Demana un enllaç nou a la direcció de la campanya.",
+    "continueWithoutInvitation": "Continua sense invitació",
     "slug": "Identificador de l’enllaç",
-    "slugHelp": "Fes servir lletres minúscules, números i guionets. Si el canvies, comparteix el nou enllaç de registre.",
+    "slugHelp": "Fes servir lletres minúscules, números i guionets.",
     "registrationLink": "Enllaç de registre",
     "slugTaken": "Aquest identificador ja està en ús.",
     "superadmin": "Superadministració",

@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { campaignLink, campaignSettings, replaceCampaignRef, selectedCampaignRef, supabase } from "./campaign";
+import { campaignInvitations, campaignLink, campaignSettings, replaceCampaignRef, selectedCampaignRef, supabase } from "./campaign";
 import "./campaign-workspace.css";
 
 function openCampaign(slug, keepView = false) {
@@ -65,13 +65,26 @@ export function CampaignWorkspace({ userId, children }) {
   const [isSuperadmin, setIsSuperadmin] = useState(false);
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
+  const [invitationRejected, setInvitationRejected] = useState(false);
   const [images, setImages] = useState({});
   const campaign = campaigns?.find((item) => item.slug === selectedCampaignRef || item.id === selectedCampaignRef);
   const storageKey = `campaign-selection:${userId}`;
 
   useEffect(() => {
     let active = true;
-    campaignSettings.list().then(({ campaigns: accessible, is_superadmin }) => {
+    setInvitationRejected(false);
+    async function load() {
+      const token = new URLSearchParams(window.location.search).get("invite");
+      if (token) {
+        const slug = await campaignInvitations.claim(token);
+        if (!active) return;
+        if (!slug) {
+          setInvitationRejected(true);
+          return;
+        }
+        replaceCampaignRef(slug, { consumeInvitation: true });
+      }
+      const { campaigns: accessible, is_superadmin } = await campaignSettings.list();
       if (!active) return;
       const match = accessible.find((item) => item.slug === selectedCampaignRef || item.id === selectedCampaignRef);
       if (!match && accessible.length) {
@@ -86,7 +99,8 @@ export function CampaignWorkspace({ userId, children }) {
       setIsSuperadmin(is_superadmin);
       setCampaigns(accessible);
       setError("");
-    }).catch((err) => {
+    }
+    load().catch((err) => {
       if (active) setError(err.message);
     });
     return () => { active = false; };
@@ -109,10 +123,18 @@ export function CampaignWorkspace({ userId, children }) {
     <main>
       <section className="card wide">
         <h1>{t("campaigns.title")}</h1>
-        {error ? <p role="alert" className="error">{error}</p>
+        {invitationRejected ? <p role="alert" className="error">{t("campaigns.invitationUnavailable")}</p>
+          : error ? <p role="alert" className="error">{error}</p>
           : !campaigns ? <p role="status">{t("common.loading")}</p>
             : <p>{t("campaigns.empty")}</p>}
         {campaigns && isSuperadmin && <CreateCampaign />}
+        {new URLSearchParams(window.location.search).has("invite") && (invitationRejected || error) &&
+          <button type="button" onClick={() => {
+            const location = new URL(window.location.href);
+            location.searchParams.delete("invite");
+            location.searchParams.delete("campaign");
+            window.location.replace(location);
+          }}>{t("campaigns.continueWithoutInvitation")}</button>}
         <button type="button" onClick={() => setReload((current) => current + 1)}>{t("campaigns.refresh")}</button>
         <button type="button" onClick={() => supabase.auth.signOut({ scope: "local" })}>{t("nav.logout")}</button>
       </section>
@@ -125,6 +147,46 @@ export function CampaignWorkspace({ userId, children }) {
       setCampaigns((current) => current.map((item) => item.id === saved.id ? saved : item));
     },
   });
+}
+
+function CampaignInvitation({ slug }) {
+  const { t } = useTranslation();
+  const [token, setToken] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const pending = useRef(false);
+
+  async function manage(action) {
+    if (pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      setToken(await campaignInvitations.manage(action));
+      if (action === "revoke") setMessage(t("campaigns.invitationRevoked"));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  }
+
+  return <div className="form">
+    <small>{t("campaigns.invitationHelp")}</small>
+    <div className="row">
+      <button type="button" disabled={busy} onClick={() => manage("issue")}>{t("campaigns.issueInvitation")}</button>
+      <button type="button" disabled={busy} onClick={() => manage("revoke")}>{t("campaigns.revokeInvitation")}</button>
+    </div>
+    {token && <label>{t("campaigns.registrationLink")}
+      <input type="url" readOnly value={campaignLink(slug, "register", token).href}
+        onFocus={(event) => event.currentTarget.select()} />
+    </label>}
+    {message && <p role="status">{message}</p>}
+    {error && <p role="alert" className="error">{error}</p>}
+  </div>;
 }
 
 export function CampaignAppearance({ campaign, images, onSaved }) {
@@ -187,10 +249,7 @@ export function CampaignAppearance({ campaign, images, onSaved }) {
           </label>
           <small id="campaign-link-help">{t("campaigns.slugHelp")}</small>
         </div>
-        <label>{t("campaigns.registrationLink")}
-          <input type="url" readOnly value={campaignLink(campaign.slug, "register").href}
-            onFocus={(event) => event.currentTarget.select()} />
-        </label>
+        <CampaignInvitation slug={campaign.slug} />
         <label>{t("common.description")}
           <textarea value={draft.description} maxLength={2000} rows={3}
             onChange={(event) => setDraft({ ...draft, description: event.target.value })} />

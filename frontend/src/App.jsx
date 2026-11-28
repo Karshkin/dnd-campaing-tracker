@@ -25,7 +25,7 @@ import { Chronicle } from "./Chronicle";
 import { Reputation } from "./Reputation";
 import { ItemArtwork, ItemDetails, PersonalWallet } from "./Treasury";
 import { CampaignAppearance, CampaignSelector, CampaignWorkspace } from "./CampaignWorkspace";
-import { campaignLink, campaignRequest, campaignSettings, readProfile, selectedCampaignRef, supabase } from "./campaign";
+import { campaignInvitations, campaignLink, campaignRequest, campaignSettings, readProfile, selectedCampaignRef, supabase } from "./campaign";
 const PAGE_KEYS = ["tracker", "characters", "bestiary", "organizations", "npcs", "admin"];
 const PERMISSION_OPTIONS = ["none", "view", "edit", "admin"];
 const PERMISSION_RANK = { none: 0, view: 1, edit: 2, admin: 3 };
@@ -332,7 +332,11 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
 
     setAuthBusy(true);
     try {
-      const signupSlug = selectedCampaignRef;
+      const invite = new URLSearchParams(window.location.search).get("invite");
+      if ((selectedCampaignRef || invite) && (!invite || !await campaignInvitations.check(invite))) {
+        setRegisterError(t("campaigns.invitationUnavailable"));
+        return;
+      }
       const email = registerData.email.trim();
       const { data, error } = await supabase.auth.signUp({
         email,
@@ -340,9 +344,9 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
         options: {
           data: {
             username: registerData.username.trim(),
-            ...(signupSlug ? { campaign_slug: signupSlug } : {}),
+            ...(invite ? { campaign_invite: invite } : {}),
           },
-          emailRedirectTo: campaignLink(signupSlug).href,
+          emailRedirectTo: campaignLink(selectedCampaignRef, "", invite).href,
         },
       });
       if (error) {
@@ -352,7 +356,7 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
       setRegisterData({ username: "", email: "", password: "", confirmPassword: "" });
       setLoginData({ email, password: "" });
       if (!data.session) setRegisterNotice(t("auth.confirmEmail"));
-      navigate(data.session ? "tracker" : "login");
+      if (!data.session || !invite) navigate(data.session ? "tracker" : "login");
     } catch (error) {
       setRegisterError(error.message);
     } finally {

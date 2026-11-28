@@ -4,8 +4,14 @@
     "subtitle": "Tome of Adventures"
   },
   "campaigns": {
+    "issueInvitation": "Generate link",
+    "revokeInvitation": "Revoke link",
+    "invitationRevoked": "Link revoked.",
+    "invitationHelp": "The link expires after 30 days. Generating another link revokes the previous one. Copy it before leaving this page.",
+    "invitationUnavailable": "This invitation is unavailable. Ask your campaign director for a new link.",
+    "continueWithoutInvitation": "Continue without invitation",
     "slug": "Link identifier",
-    "slugHelp": "Use lowercase letters, numbers, and hyphens. Share the new registration link if you change it.",
+    "slugHelp": "Use lowercase letters, numbers, and hyphens.",
     "registrationLink": "Registration link",
     "slugTaken": "This identifier is already in use.",
     "superadmin": "Superadmin",
