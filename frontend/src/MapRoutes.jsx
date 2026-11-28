@@ -3,15 +3,9 @@ import { campaignChronicle, supabase } from "./campaign";
 import { useCampaignMutation, useCampaignQuery } from "./ChronicleControls";
 import { VisibilityEditor } from "./VisibilityEditor";
 
-export function useMapRoutes(mapId) {
-  const load = useCallback(async () => {
-    if (!mapId) return [];
-    const { data,error } = await supabase.from("campaign_map_routes").select().eq("map_id",mapId).order("name");
-    if (error) throw error;
-    return data;
-  }, [mapId]);
-  const result = useCampaignQuery(load);
-  return { ...result, data: result.data?.filter((route) => route.map_id === mapId) };
+function useMapRoutes(mapId) {
+  const load = useCallback(() => campaignChronicle.list("campaign_map_routes", "name", { map_id: mapId }), [mapId]);
+  return useCampaignQuery(load);
 }
 
 export function MapRouteOverlay({ routes, places }) {
@@ -45,49 +39,63 @@ function RouteForm({ draft, places, busy, save, cancel }) {
       </button>}
     </div>)}
     <div className="row">
-      <button type="button" disabled={waypoints.length >= 30} onClick={() => setWaypoints((current) => [...current,null])}>Añadir parada</button>
+      <button type="button" disabled={busy || waypoints.length >= 30} onClick={() => setWaypoints((current) => [...current,null])}>Añadir parada</button>
       <button disabled={busy}>Guardar ruta</button>
       <button type="button" onClick={cancel}>Cancelar</button>
     </div>
   </form>;
 }
 
-export function MapRoutes({ mapId, routes, places, director, characters, selected, select }) {
+export function AtlasRoutes({ mapId, places, director, characters, children }) {
+  const routes = useMapRoutes(mapId);
+  const [selected, select] = useState(null);
+  const selectedRoutes = routes.error ? [] : (routes.data ?? []).filter((route) => route.id === selected);
+  return <>
+    {children(selectedRoutes)}
+    <MapRoutes mapId={mapId} routes={routes} places={places} director={director}
+      characters={characters} selected={selected} select={select} />
+  </>;
+}
+
+function MapRoutes({ mapId, routes, places, director, characters, selected, select }) {
   const [draft,setDraft] = useState(null);
   const [remove,setRemove] = useState(null);
   const mutation = useCampaignMutation(routes.refresh);
   const lookup = new Map(places.map(({ id,title }) => [id,title]));
-  return <section className="chronicle-panel chronicle-flow">
-    <h3>Rutas del mapa</h3>
-    {(routes.error || mutation.error) && <p role="alert">{routes.error || mutation.error}</p>}
-    {director && places.length >= 2 && !draft && <button type="button" onClick={() => setDraft({})}>Trazar ruta</button>}
-    {draft && <RouteForm key={draft.id ?? "new"} draft={draft} places={places} busy={mutation.busy}
-      cancel={() => setDraft(null)} save={async (values) => {
-        if (await mutation.run(async () => {
-          const row = await campaignChronicle.save("campaign_map_routes", draft.id ? values : { ...values, map_id: mapId },draft.id);
-          select(row.id);
-        })) setDraft(null);
-      }} />}
-    {routes.data?.length === 0 && <p>No hay rutas visibles en este mapa.</p>}
-    {routes.data?.length > 0 && <ul className="chronicle-list">{routes.data.map((route) => <li key={route.id}>
-      <button type="button" aria-pressed={selected === route.id} onClick={() => select(selected === route.id ? null : route.id)}>{route.name}</button>
-      {lookup.size > 0 && <p>{route.waypoints.map((id) => lookup.get(id) ?? "Localización eliminada").join(" → ")}</p>}
-      {route.description && <p>{route.description}</p>}
-      {director && <>
-        <VisibilityEditor kind="campaign_map_routes" id={route.id} characters={characters} />
-        <div className="row">
-          <button type="button" onClick={() => setDraft(route)}>Editar ruta</button>
-          {remove === route.id ? <>
-            <button type="button" disabled={mutation.busy} onClick={async () => {
-              if (await mutation.run(async () => {
-                const { error } = await supabase.from("campaign_map_routes").delete().eq("id",route.id);
-                if (error) throw error;
-              })) { select(null); setRemove(null); }
-            }}>Confirmar eliminación</button>
-            <button type="button" onClick={() => setRemove(null)}>Cancelar</button>
-          </> : <button type="button" onClick={() => setRemove(route.id)}>Eliminar ruta</button>}
-        </div>
-      </>}
-    </li>)}</ul>}
-  </section>;
+  return <details className="atlas-routes">
+    <summary>Rutas del mapa</summary>
+    <div className="chronicle-flow atlas-routes-content">
+      {!routes.data && !routes.error && <p role="status">Cargando rutas…</p>}
+      {(routes.error || mutation.error) && <p role="alert">{routes.error || mutation.error}</p>}
+      {director && places.length >= 2 && !draft && <button type="button" onClick={() => setDraft({})}>Trazar ruta</button>}
+      {draft && <RouteForm key={draft.id ?? "new"} draft={draft} places={places} busy={mutation.busy}
+        cancel={() => setDraft(null)} save={async (values) => {
+          if (await mutation.run(async () => {
+            const row = await campaignChronicle.save("campaign_map_routes", draft.id ? values : { ...values, map_id: mapId },draft.id);
+            select(row.id);
+          })) setDraft(null);
+        }} />}
+      {!routes.error && routes.data?.length === 0 && <p>No hay rutas visibles en este mapa.</p>}
+      {!routes.error && routes.data?.length > 0 && <ul className="chronicle-list">{routes.data.map((route) => <li key={route.id} data-route-id={route.id}>
+        <button type="button" aria-pressed={selected === route.id} onClick={() => select(selected === route.id ? null : route.id)}>{route.name}</button>
+        {lookup.size > 0 && <p>{route.waypoints.map((id) => lookup.get(id) ?? "Localización eliminada").join(" → ")}</p>}
+        {route.description && <p>{route.description}</p>}
+        {director && <>
+          <VisibilityEditor kind="campaign_map_routes" id={route.id} characters={characters} />
+          <div className="row">
+            <button type="button" onClick={() => setDraft(route)}>Editar ruta</button>
+            {remove === route.id ? <>
+              <button type="button" disabled={mutation.busy} onClick={async () => {
+                if (await mutation.run(async () => {
+                  const { error } = await supabase.from("campaign_map_routes").delete().eq("map_id",mapId).eq("id",route.id).select("id").single();
+                  if (error) throw error;
+                })) { if (selected === route.id) select(null); setRemove(null); }
+              }}>Confirmar eliminación</button>
+              <button type="button" onClick={() => setRemove(null)}>Cancelar</button>
+            </> : <button type="button" onClick={() => setRemove(route.id)}>Eliminar ruta</button>}
+          </div>
+        </>}
+      </li>)}</ul>}
+    </div>
+  </details>;
 }

@@ -1,7 +1,7 @@
 import { HarptosCalendar } from "./HarptosCalendar";
 import { Encounters } from "./Encounters";
 import { Merchants } from "./Merchants";
-import { MapRoutes, useMapRoutes } from "./MapRoutes";
+import { AtlasRoutes } from "./MapRoutes";
 import { Dashboard } from "./Dashboard";
 import { Investigation } from "./Investigation";
 import { Correspondence } from "./Correspondence";
@@ -12,7 +12,7 @@ import { markerCategory } from "./atlasMarkers";
 import { AppHeader, AppShell, PageHeader, SideDialog } from "./CampaignShell";
 import { Castle, CircleUser, ImageIcon, Map, MapPin, MapPinned, RefreshCw, Skull } from "lucide-react";
 import { CampaignNavigation } from "./CampaignNavigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from 'react-i18next';
 
 import { ImageGallery, CharacterSheet, defaultCharacterEmoji, SheetFields, sheetDraft } from "./CharacterSheet";
@@ -205,8 +205,7 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
   const [placingMarker, setPlacingMarker] = useState(false);
   const [trackerMapRecord, setTrackerMap] = useState(null);
   const trackerMap = maps.find((row) => row.id === trackerMapRecord?.id) ?? null;
-  const mapRoutes = useMapRoutes(trackerMap?.id);
-  const [activeMapRoute, setActiveMapRoute] = useState(null);
+  const poiRequest = useRef(0);
   const [trackerMapPOIs, setTrackerMapPOIs] = useState([]);   // tracker view
   const mapPlaces = trackerMapPOIs.filter((row) => row.map_id === trackerMap?.id);
   const listedPlaces = mapPlaces.filter((row) => !hiddenMarkerTypes.includes(markerCategory(row)));
@@ -749,10 +748,12 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
 
   // Maps: Load POIs for tracker view
   const loadTrackerMapPOIs = async (mapId) => {
+    const version = ++poiRequest.current;
     try {
       const response = await request(`/maps/${mapId}/pois`);
       if (response.ok) {
-        setTrackerMapPOIs(await response.json());
+        const points = await response.json();
+        if (version === poiRequest.current) setTrackerMapPOIs(points);
       }
     } catch (error) {
       console.error(error);
@@ -1161,35 +1162,40 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
             <h2>{t("tracker.noMapTitle")}</h2><p>{t("tracker.noMapMessage")}</p>
             <p>{canManageAdmin ? t("tracker.noMapAdminHint") : t("tracker.noMapUserHint")}</p>
           </div>}
-          {trackerMap && hasPagePermission("tracker") && <>
+          {trackerMap && hasPagePermission("tracker") && <Fragment key={`atlas-${trackerMap.id}`}>
             <VisibilityEditor kind="maps" id={trackerMap.id} characters={campaign?.is_director ? characters : null} />
             {placingMarker && <p className="atlas-hint" role="status">{t("tracker.clickToPlace")}</p>}
-            <div className="atlas-layout">
-              <AtlasMap mapId={trackerMap.id} linkedPlace={linkedPlace}
-                routes={(mapRoutes.data ?? []).filter((row) => row.id === activeMapRoute)}
-                places={trackerMapPOIs.filter((row) => row.map_id === trackerMap.id)}
-                markerDetails={(marker) => <VisibilityEditor key={`${marker.event_type ?? "poi"}:${marker.id}`}
-                  kind={marker.event_type ? "map_events" : "points_of_interest"} id={marker.id}
-                  characters={campaign?.is_director ? characters : null} />}
-                events={[...events.filter((row) => row.map_id === trackerMap.id), ...mapPlaces]}
-                hiddenTypes={hiddenMarkerTypes} setHiddenTypes={setHiddenMarkerTypes}
-                mapImageUrl={trackerMap.file_path} tempMarker={trackerMarkerDraft}
-                onMapClick={placingMarker && hasPagePermission("tracker", "edit") ? (coords) => {
-                  setTrackerMarkerDraft(coords);
-                  setTrackerMarkerForm({ title: "", description: "", kind: "poi", poi_type: "location", event_type: "event" });
-                  setPlacingMarker(false);
-                } : undefined} />
-              <aside className="atlas-places">
-                <h2>{t("shell.discovered")}</h2>
-                {listedPlaces.length ? <ul>
-                  {listedPlaces.map((place) => <li key={place.id}>
-                    <button type="button" onClick={() => openAtlasPlace(place)}><MapPin size={16} aria-hidden="true" />
-                      <span>{place.title}<small>{t(`tracker.${place.poi_type}`)}</small></span>
-                    </button>
-                  </li>)}
-                </ul> : <p>{t(mapPlaces.length ? "shell.noMatchingPlaces" : "shell.noPlaces")}</p>}
-              </aside>
-            </div>
+            <AtlasRoutes mapId={trackerMap.id} places={mapPlaces}
+              director={campaign?.is_director} characters={characters}>
+              {(selectedRoutes) => (
+                <div className="atlas-layout">
+                  <AtlasMap mapId={trackerMap.id} linkedPlace={linkedPlace}
+                    routes={selectedRoutes}
+                    places={mapPlaces}
+                    markerDetails={(marker) => <VisibilityEditor key={`${marker.event_type ?? "poi"}:${marker.id}`}
+                      kind={marker.event_type ? "map_events" : "points_of_interest"} id={marker.id}
+                      characters={campaign?.is_director ? characters : null} />}
+                    events={[...events.filter((row) => row.map_id === trackerMap.id), ...mapPlaces]}
+                    hiddenTypes={hiddenMarkerTypes} setHiddenTypes={setHiddenMarkerTypes}
+                    mapImageUrl={trackerMap.file_path} tempMarker={trackerMarkerDraft}
+                    onMapClick={placingMarker && hasPagePermission("tracker", "edit") ? (coords) => {
+                      setTrackerMarkerDraft(coords);
+                      setTrackerMarkerForm({ title: "", description: "", kind: "poi", poi_type: "location", event_type: "event" });
+                      setPlacingMarker(false);
+                    } : undefined} />
+                  <aside className="atlas-places">
+                    <h2>{t("shell.discovered")}</h2>
+                    {listedPlaces.length ? <ul>
+                      {listedPlaces.map((place) => <li key={place.id}>
+                        <button type="button" onClick={() => openAtlasPlace(place)}><MapPin size={16} aria-hidden="true" />
+                          <span>{place.title}<small>{t(`tracker.${place.poi_type}`)}</small></span>
+                        </button>
+                      </li>)}
+                    </ul> : <p>{t(mapPlaces.length ? "shell.noMatchingPlaces" : "shell.noPlaces")}</p>}
+                  </aside>
+                </div>
+              )}
+            </AtlasRoutes>
 
                 {hasPagePermission("tracker", "edit") && trackerMarkerDraft && (
                   <form onSubmit={submitTrackerMarker} className="form atlas-marker-form">
@@ -1233,10 +1239,7 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
                   </form>
                 )}
 
-                {trackerMap && <MapRoutes key={trackerMap.id} mapId={trackerMap.id} routes={mapRoutes}
-                  places={trackerMapPOIs} director={campaign?.is_director} characters={characters}
-                  selected={activeMapRoute} select={setActiveMapRoute} />}
-                {trackerMap && <CampaignComments key={trackerMap.id} collection="maps" entryId={trackerMap.id} authors={commentAuthors} />}
+                {trackerMap && <CampaignComments collection="maps" entryId={trackerMap.id} authors={commentAuthors} />}
                 {hasPagePermission("tracker", "edit") && trackerMap && (trackerMapPOIs.length > 0 || events.filter((e) => e.map_id === trackerMap.id).length > 0) && (
                   <details style={{ marginTop: "1rem" }}>
                     <summary style={{ cursor: "pointer", color: "var(--ink-mid)", fontWeight: "bold" }}>{t('tracker.manageMarkers')}</summary>
@@ -1305,7 +1308,7 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
                     </ul>
                   </details>
                 )}
-          </>}
+          </Fragment>}
         </section>
       )}
 
@@ -1619,7 +1622,7 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
                   </div>
                 </div>
 
-                <CharacterSheet key={selectedCharacter.id} character={selectedCharacter} editable={canEditSelectedCharacter}
+                <CharacterSheet key={`sheet-${selectedCharacter.id}`} character={selectedCharacter} editable={canEditSelectedCharacter}
                   onSave={(draft) => saveCharacterSheet(selectedCharacter.id, draft)} />
 
                 <Achievements key={`achievements-${selectedCharacter.id}`} characterId={selectedCharacter.id}
@@ -1628,7 +1631,7 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
                   entryId={selectedCharacter.id} authors={commentAuthors} />
 
                 {(ownsSelectedCharacter || currentUser?.is_admin) && (
-                  <ImageGallery key={selectedCharacter.id} path={`/characters/${selectedCharacter.id}/gallery`}
+                  <ImageGallery key={`gallery-${selectedCharacter.id}`} path={`/characters/${selectedCharacter.id}/gallery`}
                     editable={canEditSelectedCharacter} api={request} onView={setSelectedCharacterImage} />
                 )}
 
