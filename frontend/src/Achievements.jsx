@@ -1,3 +1,5 @@
+import { SideDialog } from "./CampaignShell";
+import { Award as AwardAction } from "lucide-react";
 import { useCallback, useState } from "react";
 import { Award, Crown, Medal, Shield, Star, Trophy } from "lucide-react";
 import { campaignChronicle, groupInventory, supabase } from "./campaign";
@@ -79,11 +81,14 @@ export function Achievements({ director, characterId, characters = [], groupsOnl
     <h3>{heading}</h3>
     {(error || mutation.error) && <p role="alert">{error || mutation.error}</p>}
     {!data && !error && <p role="status">Cargando distinciones…</p>}
-    {data && director && subjects.length > 0 && !draft && <button type="button" onClick={() => setDraft({})}>Otorgar distinción</button>}
-    {draft && <AchievementForm key={draft.id ?? "new"} draft={draft} subjects={subjects} context={data.context}
+    {data && director && subjects.length > 0 && !draft && <button type="button" onClick={() => setDraft({})}><AwardAction size={17} aria-hidden="true" /> Añadir logro</button>}
+    {draft && <SideDialog title={draft.id ? "Editar" : "Añadir logro"} guardChanges close={() => setDraft(null)}>
+      <AchievementForm key={draft.id ?? "new"} draft={draft} subjects={subjects} context={data.context}
       busy={mutation.busy} cancel={() => setDraft(null)} save={async (values) => {
         if (await mutation.run(() => campaignChronicle.save("campaign_achievements",values,draft.id))) setDraft(null);
-      }} />}
+      }} />
+    {mutation.error && <p role="alert">{mutation.error}</p>}
+    </SideDialog>}
     {data?.rows.length === 0 && <p>No hay distinciones visibles.</p>}
     {data?.rows.length > 0 && <ul className="chronicle-list">{data.rows.map((row) => {
       const [Icon] = icons[row.icon];

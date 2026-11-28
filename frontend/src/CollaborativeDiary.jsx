@@ -1,3 +1,6 @@
+import { SideDialog } from "./CampaignShell";
+import { useCreateAction } from "./ActionDialog";
+import { Plus as CreateIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { CampaignComments, CommentAuthor } from "./CampaignComments";
 import { SelectRow, useCampaignMutation } from "./ChronicleControls";
@@ -32,6 +35,7 @@ function DiaryEditor({ entry, authors, director, sessions, onSave, onCancel, bus
 
 export function CollaborativeDiary({ entries, search, sessions, authors, director, userId, api, refresh }) {
   const [editing, setEditing] = useState(null);
+  useCreateAction("diary", director || authors.length > 0, () => setEditing({}));
   const mutation = useCampaignMutation(refresh);
   useEffect(() => {
     refresh();
@@ -47,16 +51,19 @@ export function CollaborativeDiary({ entries, search, sessions, authors, directo
   }
 
   return <div className="chronicle-flow">
-    {(director || authors.length > 0) && <button type="button" onClick={() => setEditing({})}>Nueva entrada</button>}
+    {(director || authors.length > 0) && <button type="button" onClick={() => setEditing({})}><CreateIcon size={17} aria-hidden="true" /> Nueva entrada</button>}
     {!director && !authors.length && <p>Crea un personaje propio para firmar entradas.</p>}
     {mutation.error && <p role="alert">{mutation.error}</p>}
-    {editing && <DiaryEditor key={editing.id ?? "new"} entry={editing} authors={authors} director={director}
+    {editing && <SideDialog title={editing.id ? "Editar" : "Nueva entrada"} guardChanges close={() => setEditing(null)}>
+      <DiaryEditor key={editing.id ?? "new"} entry={editing} authors={authors} director={director}
       sessions={sessions} busy={mutation.busy} onCancel={() => setEditing(null)}
       onSave={async (draft) => {
         const saved = await mutation.run(() => editing.id ? send(`/diary/${editing.id}`, "PUT", draft)
           : send("/diary", "POST", draft));
         if (saved) setEditing(null);
-      }} />}
+      }} />
+    {mutation.error && <p role="alert">{mutation.error}</p>}
+    </SideDialog>}
     <ul className="chronicle-list">{filtered.map((row) => {
       const editable = director || row.author_user_id === userId;
       return <li key={row.id} id={`diary-entry-${row.id}`} className="chronicle-panel chronicle-reading">

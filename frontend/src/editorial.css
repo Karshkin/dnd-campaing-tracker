@@ -401,3 +401,23 @@
   padding: 0 .85rem .85rem;
   overflow-wrap: anywhere;
 }
+
+.coin-icon { display: inline-block; flex: none; object-fit: contain; }
+.currency-amount, .treasury-wallet dt { display: inline-flex; align-items: center; gap: .3rem; }
+.currency-amount { white-space: nowrap; }
+.inventory-list-heading { justify-content: space-between; margin-block: 1rem .6rem; }
+.inventory-list-heading h4 { margin: 0; }
+.inventory-tabs { margin-bottom: 1rem; }
+.inventory-tabs button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+.inventory-primary-actions { align-items: center; }
+.personal-inventory { margin-top: 1rem; }
+.treasure-placeholder { display: inline-grid; place-items: center; color: var(--text); }
+
+.atlas-routes-toolbar { justify-content: space-between; padding: .65rem .85rem; }
+.atlas-routes-toolbar h3 { margin: 0; }
+.atlas-routes > details > summary { cursor: pointer; padding: .35rem .85rem; }
+.creation-fields { display: grid; gap: .65rem; min-width: 0; padding: 0; margin: 0; border: 0; }
+.creation-fields > :is(input,select,textarea) { width: 100%; }
+.creation-fields > button { justify-self: start; }
+.inventory-tabs { justify-content: flex-start; }
+.personal-inventory > button { justify-self: start; }

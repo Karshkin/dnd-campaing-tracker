@@ -152,7 +152,7 @@ try {
     if (!captureDir) return;
     await atlasPage.evaluate(async () => {
       await document.fonts.ready;
-      await document.querySelector(".atlas-image-plane img").decode();
+      await document.querySelector(".atlas-image-plane img")?.decode();
       window.scrollTo(0, 0);
     });
     await atlasPage.screenshot({ path: join(captureDir, name + ".jpg"), fullPage: true, type: "jpeg", quality: 84 });
@@ -221,7 +221,7 @@ try {
   const duplicates = await Promise.all([movement(member, deposit, retry), movement(member, deposit, retry)]);
   duplicates.forEach(ok);
   assert.ok((await movement(member, { ...deposit, quantity: 11 }, retry)).error);
-  const wallet = async (client, column, id) => ok(await client.from("treasury_wallet").select("balance").eq(column, id).eq("denomination", "gp").single()).balance;
+  const wallet = async (client, column, id, denomination = "gp") => ok(await client.from("treasury_wallet").select("balance").eq(column, id).eq("denomination", denomination).single()).balance;
   assert.equal(await wallet(member, "group_id", group), 10);
 
   const transfer = { ...deposit, operation: "to_character", character_id: character.id, quantity: 7 };
@@ -370,6 +370,21 @@ try {
   }
 
   await openAs(dm);
+  const createMenu = page.locator("header details").filter({ has: page.getByText("Crear", { exact: true }) });
+  await createMenu.locator("summary").click();
+  await createMenu.getByRole("button", { name: "Añadir PNJ", exact: true }).click();
+  const npcDialog = page.getByRole("dialog", { name: "Añadir PNJ", exact: true });
+  await npcDialog.getByPlaceholder("Nombre", { exact: true }).fill("Mensajera de prueba");
+  await npcDialog.getByRole("button", { name: "Crear organización vinculada" }).click();
+  await npcDialog.getByRole("textbox", { name: "Nombre de la nueva organización" }).fill("Gremio del camino");
+  await npcDialog.getByRole("button", { name: "Guardar organización" }).click();
+  await npcDialog.locator("option:checked").filter({ hasText: "Gremio del camino" }).waitFor({ state: "attached" });
+  assert.equal(await npcDialog.getByPlaceholder("Nombre", { exact: true }).inputValue(), "Mensajera de prueba");
+  await npcDialog.getByRole("button", { name: "Añadir PNJ", exact: true }).click();
+  await npcDialog.waitFor({ state: "hidden" });
+  const savedNpc = ok(await director.from("allies").select("organization_id").eq("name","Mensajera de prueba").single());
+  assert.equal(ok(await director.from("organizations").select("name").eq("id",savedNpc.organization_id).single()).name,"Gremio del camino");
+
   await page.getByRole("button", { name: "Inicio", exact: true }).click();
   await page.getByRole("heading", { name: "Panel del director" }).waitFor();
   await page.getByRole("heading", { name: "Actividad reciente", exact: true }).waitFor();
@@ -379,7 +394,7 @@ try {
   await page.getByRole("button", { name: "Crónica de aventuras", exact: true }).click();
   const sidebar = page.getByRole("navigation", { name: "Menú de campaña" });
   await page.getByRole("button", { name: "Contraer navegación" }).click();
-  assert.ok(await sidebar.getByRole("button", { name: "Inventario grupal" }).isVisible());
+  assert.ok(await sidebar.getByRole("button", { name: "Inventario" }).isVisible());
   await page.getByRole("button", { name: "Expandir navegación" }).click();
   await page.getByRole("button", { name: "Localizaciones y mapas", exact: true }).click();
   await page.getByRole("heading", { name: "Atlas de campaña", exact: true }).waitFor();
@@ -459,15 +474,15 @@ try {
   assert.equal(await routePanel.count(), 1);
   assert.equal(await page.locator(".atlas-map").count(), 1);
   await routePanel.getByRole("button", { name: "Trazar ruta" }).click();
-  await routePanel.getByLabel("Nombre", { exact: true }).fill("Ruta del faro");
-  await routePanel.locator("form select").nth(0).selectOption(String(places[0].id));
+  await page.getByRole("dialog").getByLabel("Nombre", { exact: true }).fill("Ruta del faro");
+  await page.getByRole("dialog").locator("form select").nth(0).selectOption(String(places[0].id));
   const cityPoint = ok(await director.from("points_of_interest").select("id,longitude,latitude").eq("map_id",map.id).eq("poi_type","city").single());
-  await routePanel.locator("form select").nth(1).selectOption(String(cityPoint.id));
+  await page.getByRole("dialog").locator("form select").nth(1).selectOption(String(cityPoint.id));
   const writeRequests = [];
   page.on("request", (request) => {
     if (request.method() === "POST" && new URL(request.url()).pathname.endsWith("/campaign_map_routes")) writeRequests.push(request);
   });
-  await routePanel.locator("form").evaluate((form) => {
+  await page.getByRole("dialog").locator("form").evaluate((form) => {
     form.requestSubmit();
     form.requestSubmit();
   });
@@ -484,8 +499,8 @@ try {
 
   const routeEntry = routePanel.locator("li").filter({ has: page.getByRole("button", { name: "Ruta del faro", exact: true }) });
   await routeEntry.getByRole("button", { name: "Editar ruta" }).click();
-  await routePanel.getByLabel("Nombre", { exact: true }).fill("Ruta del faro revisada");
-  await routePanel.getByRole("button", { name: "Guardar ruta" }).click();
+  await page.getByRole("dialog").getByLabel("Nombre", { exact: true }).fill("Ruta del faro revisada");
+  await page.getByRole("dialog").getByRole("button", { name: "Guardar ruta" }).click();
   await routePanel.getByRole("button", { name: "Ruta del faro revisada", exact: true }).waitFor();
   await page.reload();
   await routeSelect.selectOption(String(map.id));
@@ -707,17 +722,51 @@ try {
   const mobileMenu = playerPage.getByRole("button", { name: "Menú de campaña" });
   assert.equal(await playerPage.getByRole("navigation", { name: "Menú de campaña" }).isVisible(), false);
   await mobileMenu.click();
-  await playerPage.getByRole("button", { name: "Inventario grupal", exact: true }).click();
+  await playerPage.getByRole("button", { name: "Inventario", exact: true }).click();
   await playerPage.getByRole("heading", { name: "Monedero", exact: true }).waitFor();
   assert.equal(await mobileMenu.getAttribute("aria-expanded"), "false");
   assert.equal(await playerPage.getByRole("heading", { name: "Crónica de aventuras" }).count(), 0);
   const inventory = playerPage.locator(".group-inventory");
   assert.match(await inventory.locator(".treasury-wallet").textContent(), /Oro4/);
-  await inventory.getByText("Ingresos, transferencias y reparto", { exact: true }).click();
-  await inventory.getByLabel("Tipo", { exact: true }).selectOption("sp");
-  await inventory.getByRole("spinbutton", { name: "Cantidad", exact: true }).fill("2");
-  await inventory.getByRole("button", { name: "Registrar movimiento", exact: true }).click();
+  for (const name of ["Ingresar dinero","Retirar","Transferir","Repartir","Añadir objeto"]) {
+    assert.equal(await inventory.getByRole("button", { name, exact: true }).isVisible(),true);
+  }
+  assert.equal(await inventory.locator(".treasury-wallet .coin-icon").count(),5);
+  await capture(playerPage, "inventario-grupal-movil");
+  await inventory.getByRole("button", { name: "Ingresar dinero", exact: true }).click();
+  const movementDialog = playerPage.getByRole("dialog");
+  await movementDialog.getByLabel("Tipo", { exact: true }).selectOption("sp");
+  await movementDialog.getByRole("spinbutton", { name: "Cantidad", exact: true }).fill("2");
+  await movementDialog.getByRole("button", { name: "Registrar movimiento", exact: true }).click();
   await playerPage.waitForFunction(() => document.querySelector(".treasury-wallet")?.textContent.includes("Plata2"));
+
+  await playerPage.getByRole("button", { name: "Personal", exact: true }).click();
+  const personal = playerPage.locator(".personal-inventory");
+  await personal.getByRole("heading", { name: "Monedero personal", exact: true }).waitFor();
+  assert.equal(await personal.locator(".treasury-wallet .coin-icon").count(),5);
+  await personal.getByRole("button", { name: "Transferir con el grupo" }).click();
+  await movementDialog.getByLabel("Tipo", { exact: true }).selectOption("sp");
+  await capture(playerPage, "transferencia-personal");
+  await movementDialog.getByRole("button", { name: "Registrar movimiento", exact: true }).click();
+  await movementDialog.waitFor({ state:"hidden" });
+  assert.equal(await wallet(member,"group_id",group,"sp"),1);
+  assert.equal(await wallet(member,"character_id",character.id,"sp"),1);
+  const equipmentItem = await insert(member,"character_inventory",{ character_id: character.id,item_name:"Escudo de prueba",quantity:1 });
+  assert.equal(equipmentItem.equipped,false);
+  assert.equal(equipmentItem.attuned,false);
+  assert.equal(ok(await member.from("character_inventory").update({ equipped:true,attuned:true }).eq("id",equipmentItem.id)
+    .select("equipped,attuned").single()).equipped,true);
+  assert.equal(ok(await onlooker.from("character_inventory").update({attuned:false}).eq("id",equipmentItem.id).select("id")).length,0);
+  await playerPage.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await personal.getByRole("checkbox",{ name:"Sintonizado",exact:true }).first().waitFor();
+  await capture(playerPage, "inventario-personal-movil");
+  await personal.getByRole("button", { name: "Transferir con el grupo" }).click();
+  await movementDialog.getByLabel("Operación", { exact: true }).selectOption("to_group");
+  await movementDialog.getByLabel("Tipo", { exact: true }).selectOption("sp");
+  await movementDialog.getByRole("button", { name: "Registrar movimiento", exact: true }).click();
+  await movementDialog.waitFor({ state:"hidden" });
+  assert.equal(await wallet(member,"group_id",group,"sp"),2);
+  assert.equal(await wallet(member,"character_id",character.id,"sp"),0);
 
   const encounter = ok(await director.from("encounters").insert({ title: "Batalla de prueba", session_id: session.id, experience: 50, rewards: "Tesoro reservado" }).select("id").single());
   const encounterAward = await insert(director, "campaign_achievements", {

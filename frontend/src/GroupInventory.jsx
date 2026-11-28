@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ActionDialog } from "./ActionDialog";
 import { groupInventory } from "./campaign";
 import { Treasury } from "./Treasury";
 import "./group-inventory.css";
@@ -16,6 +17,7 @@ function ActiveInventory({ groupId, userId, revision, onChange }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const sequence = useRef(0);
+  const writing = useRef(false);
   const format = new Intl.NumberFormat(i18n.resolvedLanguage);
 
   const refresh = useCallback(async () => {
@@ -40,6 +42,8 @@ function ActiveInventory({ groupId, userId, revision, onChange }) {
   }, [refresh, revision]);
 
   async function mutate(action) {
+    if (writing.current) return;
+    writing.current = true;
     setBusy(true);
     setError("");
     try {
@@ -49,6 +53,7 @@ function ActiveInventory({ groupId, userId, revision, onChange }) {
     } catch (err) {
       setError(err.message);
     } finally {
+      writing.current = false;
       setBusy(false);
     }
   }
@@ -154,6 +159,7 @@ export function GroupInventory({ userId, characters, director, revision }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const sequence = useRef(0);
+  const writing = useRef(false);
 
   const refresh = useCallback(async (preferred) => {
     const version = ++sequence.current;
@@ -186,6 +192,8 @@ export function GroupInventory({ userId, characters, director, revision }) {
   }, [refresh]);
 
   async function changeMembership(action) {
+    if (writing.current) return;
+    writing.current = true;
     setBusy(true);
     setError("");
     try {
@@ -194,6 +202,7 @@ export function GroupInventory({ userId, characters, director, revision }) {
     } catch (err) {
       setError(err.message);
     } finally {
+      writing.current = false;
       setBusy(false);
     }
   }
@@ -216,8 +225,7 @@ export function GroupInventory({ userId, characters, director, revision }) {
   return (
     <section className="character-sheet-panel group-inventory">
       <h3>{t("groupInventory.title")}</h3>
-      <details className="group-create">
-        <summary>{t("groupInventory.create")}</summary>
+      <ActionDialog label={t("groupInventory.create")}>
         <form className="form" onSubmit={(event) => {
           event.preventDefault();
           changeMembership(async () => {
@@ -232,10 +240,10 @@ export function GroupInventory({ userId, characters, director, revision }) {
           </label>
           <button type="submit" disabled={busy || !name.trim()}>{t("groupInventory.create")}</button>
         </form>
-      </details>
+      </ActionDialog>
       {error && <p className="error" role="alert">{error}</p>}
       {!groups && !error && <p role="status">{t("common.loading")}</p>}
-      {groups?.some((group) => group.archived_at) && <button type="button" aria-pressed={showArchived}
+      {!selectedGroup && groups?.some((group) => group.archived_at) && <button type="button" aria-pressed={showArchived}
         onClick={() => { setShowArchived(!showArchived); setSelection(null); }}>
         {showArchived ? "Ver grupos activos" : "Ver grupos archivados"}
       </button>}
@@ -253,6 +261,13 @@ export function GroupInventory({ userId, characters, director, revision }) {
                 ))}
               </select>
             </label>
+            <details className="group-context">
+              <summary>Gestionar grupo</summary>
+              <div className="row">
+      {groups?.some((group) => group.archived_at) && <button type="button" aria-pressed={showArchived}
+        onClick={() => { setShowArchived(!showArchived); setSelection(null); }}>
+        {showArchived ? "Ver grupos activos" : "Ver grupos archivados"}
+      </button>}
             {director && !archived && selectedGroup && <>
               <button type="button" disabled={busy} onClick={() => {
                 const groupName = window.prompt("Nombre del grupo", selectedGroup.name);
@@ -263,7 +278,7 @@ export function GroupInventory({ userId, characters, director, revision }) {
               }}>Renombrar grupo</button>
               <button type="button" disabled={busy} onClick={() => changeMembership(archiveGroup)}>Archivar grupo</button>
             </>}
-            {!archived && (joined ? (
+            {!archived && joined && (
               <button type="button" disabled={busy} onClick={() => {
                 if (window.confirm(t("groupInventory.leaveConfirm"))) {
                   changeMembership(async () => {
@@ -272,12 +287,15 @@ export function GroupInventory({ userId, characters, director, revision }) {
                   });
                 }
               }}>{t("groupInventory.leave")}</button>
-            ) : (
+            )}
+              </div>
+            </details>
+            {!archived && !joined && (
               <button type="button" disabled={busy || selection === null} onClick={() => changeMembership(async () => {
                 await groupInventory.join(selection);
                 return selection;
               })}>{t("groupInventory.join")}</button>
-            ))}
+            )}
           </div>
           {(joined || director) && <Treasury key={selection} groupId={selection} characters={characters} director={director} userId={userId} archived={archived}
             revision={revision + contributionChanges} onMove={() => setMoves((count) => count + 1)} />}

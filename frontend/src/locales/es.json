@@ -1,4 +1,5 @@
 {
+  "currency": {"cp": {"name": "Cobre", "short": "pc"}, "sp": {"name": "Plata", "short": "pp"}, "ep": {"name": "Electro", "short": "pe"}, "gp": {"name": "Oro", "short": "po"}, "pp": {"name": "Platino", "short": "ppt"}},
   "app": {
     "title": "Crónica de Campaña",
     "subtitle": "Tomo de Aventuras"
@@ -40,6 +41,8 @@
     "removeError": "No se pudo quitar el miembro."
   },
   "nav": {
+    "inventoryPersonal": "Personal",
+    "inventoryGroup": "Grupal",
     "calendar": "Calendario",
     "encounters": "Encuentros",
     "merchants": "Tiendas y comerciantes",
@@ -49,7 +52,7 @@
     "language": "Idioma",
     "locations": "Localizaciones y mapas",
     "chronicle": "Crónica de aventuras",
-    "inventory": "Inventario grupal",
+    "inventory": "Inventario",
     "resources": "Recursos",
     "characters": "Personajes",
     "bestiary": "Bestiario",
@@ -85,6 +88,9 @@
     "empty": "No hay coincidencias"
   },
   "shell": {
+    "closeDialog": "Cerrar",
+    "discardChanges": "¿Descartar los cambios sin guardar?",
+    "create": "Crear",
     "search": "Buscar en la campaña",
     "noResults": "Sin resultados",
     "notices": "Novedades",

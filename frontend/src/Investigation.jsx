@@ -1,3 +1,5 @@
+import { useCreateAction } from "./ActionDialog";
+import { Plus as CreateIcon } from "lucide-react";
 import { useCallback, useState } from "react";
 import { campaignChronicle, supabase } from "./campaign";
 import { CommentAuthor } from "./CampaignComments";
@@ -149,6 +151,7 @@ function Board({ data, userId, director, mutation }) {
 export function Investigation({ director, authors, characters, userId }) {
   const [tab,setTab] = useState("rumors");
   const [draft,setDraft] = useState(null);
+  useCreateAction("rumor", director || authors.length > 0, () => { setTab("rumors"); setDraft({}); });
   const [status,setStatus] = useState("");
   const load = useCallback(async () => {
     const [rumors,nodes,edges,...sources] = await Promise.all([
@@ -175,7 +178,7 @@ export function Investigation({ director, authors, characters, userId }) {
     {tab === "board" ? <Board data={data} userId={userId} director={director} mutation={mutation} /> : <>
       <div className="chronicle-actions">
         <SelectRow label="Estado" rows={Object.entries(statuses).map(([id,name]) => ({ id,name }))} value={status} onChange={setStatus} empty="Todos" />
-        {(director || authors.length > 0) && <button type="button" onClick={() => setDraft({})}>Anotar rumor</button>}
+        {(director || authors.length > 0) && <button type="button" onClick={() => setDraft({})}><CreateIcon size={17} aria-hidden="true" /> Anotar rumor</button>}
       </div>
       {draft && <RumorForm key={draft.id ?? "new"} draft={draft} director={director} authors={authors} places={data.entities.place}
         busy={mutation.busy} close={() => setDraft(null)} save={async (fields) => {

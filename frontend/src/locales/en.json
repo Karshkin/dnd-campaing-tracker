@@ -1,4 +1,5 @@
 {
+  "currency": {"cp": {"name": "Copper", "short": "cp"}, "sp": {"name": "Silver", "short": "sp"}, "ep": {"name": "Electrum", "short": "ep"}, "gp": {"name": "Gold", "short": "gp"}, "pp": {"name": "Platinum", "short": "pp"}},
   "app": {
     "title": "Campaign Chronicle",
     "subtitle": "Tome of Adventures"
@@ -40,6 +41,8 @@
     "removeError": "Could not remove the member."
   },
   "nav": {
+    "inventoryPersonal": "Personal",
+    "inventoryGroup": "Group",
     "calendar": "Calendar",
     "encounters": "Encounters",
     "merchants": "Shops and merchants",
@@ -49,7 +52,7 @@
     "language": "Language",
     "locations": "Locations and maps",
     "chronicle": "Adventure chronicle",
-    "inventory": "Group inventory",
+    "inventory": "Inventory",
     "resources": "Resources",
     "characters": "Characters",
     "bestiary": "Bestiary",
@@ -85,6 +88,9 @@
     "empty": "No matches"
   },
   "shell": {
+    "closeDialog": "Close",
+    "discardChanges": "Discard unsaved changes?",
+    "create": "Create",
     "search": "Search the campaign",
     "noResults": "No results",
     "notices": "Updates",

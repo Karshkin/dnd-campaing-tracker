@@ -1,3 +1,5 @@
+import { ActionDialog } from "./ActionDialog";
+import { CurrencyAmount } from "./InventoryIcons";
 import { useCallback, useState } from "react";
 import { campaignChronicle, groupInventory, supabase } from "./campaign";
 import { SelectRow, useCampaignMutation, useCampaignQuery } from "./ChronicleControls";
@@ -156,10 +158,10 @@ function Encounter({ row, director, characters, creatures, npcs, groups, onChang
     {!director && <ol>{turns.map((turn) => <li key={turn.id}>{turn.current && "Turno · "}{turn.name} · {turn.initiative}</li>)}</ol>}
     {row.phase === "completed" && <p>{row.experience} PX · {row.rewards}</p>}
     {director && <>
-      {row.phase !== "completed" && <details><summary>Añadir combatientes</summary>
+      {row.phase !== "completed" && <ActionDialog label="Añadir combatientes">
         <CombatantEditor encounter={row} characters={characters} creatures={creatures} npcs={npcs} busy={mutation.busy}
           onSave={(draft) => mutation.run(() => value(supabase.from("encounter_combatants").insert(draft)))} />
-      </details>}
+      </ActionDialog>}
       <p>{players.length} participantes{players.length > 0 && ` · niveles ${players.map(({ level }) => level).join(", ")}`} · {xp} PX de enemigos</p>
       {players.length > 0 && <div className="chronicle-panel">
         <h4>Dificultad estimada · {difficulty}</h4>
@@ -170,7 +172,7 @@ function Encounter({ row, director, characters, creatures, npcs, groups, onChang
         <details><summary>Cierre y botín</summary>
           <SelectRow label="Grupo que recibe el botín" rows={groups} value={group} onChange={setGroup} empty="Selecciona un grupo" />
           {group && <LootForm group={Number(group)} busy={mutation.busy} onAdd={(movement) => setLoot([...loot,movement])} />}
-          <ul>{loot.map((item, index) => <li key={index}>{item.quantity} × {item.name || item.denomination}
+          <ul>{loot.map((item, index) => <li key={index}>{item.denomination ? <CurrencyAmount amount={item.quantity} denomination={item.denomination} /> : `${item.quantity} × ${item.name}`}
             <button type="button" onClick={() => setLoot(loot.filter((_, i) => i !== index))}>Quitar</button>
           </li>)}</ul>
           <button type="button" disabled={mutation.busy} onClick={() => {
@@ -209,13 +211,19 @@ export function Encounters({ director, characters, creatures, npcs }) {
   return <article className="chronicle-flow encounter-page">
     <PageHeader title="Encuentros" />
     {mutation.error && <p role="alert">{mutation.error}</p>}
-    {director && <details><summary>Nuevo encuentro</summary>
-      <EncounterEditor sessions={data.sessions} locations={data.locations} busy={mutation.busy} onSave={(draft) =>
-        mutation.run(async () => {
-          const created = await value(supabase.from("encounters").insert(draft).select("id").single());
-          setSelection(created.id);
-        })} />
-    </details>}
+    {director && <ActionDialog action="encounter" label="Nuevo encuentro">
+      {(close) => <>
+        <EncounterEditor sessions={data.sessions} locations={data.locations} busy={mutation.busy} onSave={async (draft) => {
+          const saved = await mutation.run(async () => {
+            const created = await value(supabase.from("encounters").insert(draft).select("id").single());
+            setSelection(created.id);
+          });
+          if (saved) close();
+          return saved;
+        }} />
+        {mutation.error && <p role="alert">{mutation.error}</p>}
+      </>}
+    </ActionDialog>}
     {row ? <>
       <SelectRow label="Encuentro" rows={data.encounters} value={row.id} onChange={setSelection} />
       <Encounter key={row.id} row={row} director={director} characters={characters} creatures={creatures}

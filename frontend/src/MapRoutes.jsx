@@ -1,3 +1,6 @@
+import { Route, Pencil } from "lucide-react";
+import { ActionDialog } from "./ActionDialog";
+import { SideDialog } from "./CampaignShell";
 import { useCallback, useState } from "react";
 import { campaignChronicle, supabase } from "./campaign";
 import { useCampaignMutation, useCampaignQuery } from "./ChronicleControls";
@@ -62,19 +65,29 @@ function MapRoutes({ mapId, routes, places, director, characters, selected, sele
   const [remove,setRemove] = useState(null);
   const mutation = useCampaignMutation(routes.refresh);
   const lookup = new Map(places.map(({ id,title }) => [id,title]));
-  return <details className="atlas-routes">
-    <summary>Rutas del mapa</summary>
-    <div className="chronicle-flow atlas-routes-content">
+  async function saveRoute(values, route) {
+    return mutation.run(async () => {
+      const row = await campaignChronicle.save("campaign_map_routes", route?.id ? values : { ...values, map_id: mapId },route?.id);
+      select(row.id);
+    });
+  }
+
+  return <section className="atlas-routes">
+    <div className="atlas-routes-toolbar row">
+      <h3>Rutas del mapa</h3>
+      {director && places.length >= 2 && <ActionDialog label="Trazar ruta" icon={Route}>
+        {(close) => <>
+          <RouteForm draft={{}} places={places} busy={mutation.busy} cancel={close}
+            save={async (values) => { if (await saveRoute(values)) close(); }} />
+          {mutation.error && <p role="alert">{mutation.error}</p>}
+        </>}
+      </ActionDialog>}
+    </div>
+    <details>
+      <summary>Ver rutas</summary>
+      <div className="chronicle-flow atlas-routes-content">
       {!routes.data && !routes.error && <p role="status">Cargando rutas…</p>}
       {(routes.error || mutation.error) && <p role="alert">{routes.error || mutation.error}</p>}
-      {director && places.length >= 2 && !draft && <button type="button" onClick={() => setDraft({})}>Trazar ruta</button>}
-      {draft && <RouteForm key={draft.id ?? "new"} draft={draft} places={places} busy={mutation.busy}
-        cancel={() => setDraft(null)} save={async (values) => {
-          if (await mutation.run(async () => {
-            const row = await campaignChronicle.save("campaign_map_routes", draft.id ? values : { ...values, map_id: mapId },draft.id);
-            select(row.id);
-          })) setDraft(null);
-        }} />}
       {!routes.error && routes.data?.length === 0 && <p>No hay rutas visibles en este mapa.</p>}
       {!routes.error && routes.data?.length > 0 && <ul className="chronicle-list">{routes.data.map((route) => <li key={route.id} data-route-id={route.id}>
         <button type="button" aria-pressed={selected === route.id} onClick={() => select(selected === route.id ? null : route.id)}>{route.name}</button>
@@ -83,7 +96,7 @@ function MapRoutes({ mapId, routes, places, director, characters, selected, sele
         {director && <>
           <VisibilityEditor kind="campaign_map_routes" id={route.id} characters={characters} />
           <div className="row">
-            <button type="button" onClick={() => setDraft(route)}>Editar ruta</button>
+            <button type="button" onClick={() => setDraft(route)}><Pencil size={16} aria-hidden="true" /> Editar ruta</button>
             {remove === route.id ? <>
               <button type="button" disabled={mutation.busy} onClick={async () => {
                 if (await mutation.run(async () => {
@@ -97,5 +110,11 @@ function MapRoutes({ mapId, routes, places, director, characters, selected, sele
         </>}
       </li>)}</ul>}
     </div>
-  </details>;
+    </details>
+    {draft && <SideDialog title="Editar ruta" close={() => setDraft(null)} guardChanges>
+      <RouteForm key={draft.id} draft={draft} places={places} busy={mutation.busy} cancel={() => setDraft(null)}
+        save={async (values) => { if (await saveRoute(values,draft)) setDraft(null); }} />
+      {mutation.error && <p role="alert">{mutation.error}</p>}
+    </SideDialog>}
+  </section>;
 }

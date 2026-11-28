@@ -1,3 +1,5 @@
+import { useCreateAction } from "./ActionDialog";
+import { Plus as CreateIcon } from "lucide-react";
 import { useCallback, useState } from "react";
 import { supabase } from "./campaign";
 import { SelectRow, useCampaignMutation, useCampaignQuery } from "./ChronicleControls";
@@ -47,6 +49,7 @@ export function HarptosCalendar({ director, characters }) {
   const [worldDay, setWorldDay] = useState(null);
   const [clockDraft, setClockDraft] = useState(null);
   const [session, setSession] = useState("");
+  useCreateAction("calendarEvent", director && Boolean(data), () => { setEditing({}); setSession(""); setWorldDay(data.clock?.world_day ?? 0); });
   if (error) return <p role="alert">{error}</p>;
   if (!data) return <p role="status">Cargando calendario…</p>;
   const current = data.clock?.world_day;
@@ -71,7 +74,7 @@ export function HarptosCalendar({ director, characters }) {
         <button disabled={mutation.busy}>Avanzar calendario</button>
       </form>}
     </details>}
-    {director && <button type="button" onClick={() => { setEditing({}); setSession(""); setWorldDay(current ?? 0); }}>Nuevo acontecimiento</button>}
+    {director && <button type="button" onClick={() => { setEditing({}); setSession(""); setWorldDay(current ?? 0); }}><CreateIcon size={17} aria-hidden="true" /> Nuevo acontecimiento</button>}
     {editing && <form className="form" key={editing.id ?? "new"} onSubmit={async (event) => {
       event.preventDefault();
       const fields = new FormData(event.currentTarget);

@@ -1,3 +1,5 @@
+import { CharacterInventory, PersonalInventory } from "./PersonalInventory";
+import { ActionDialog, CreationForm, CreationIntent, RelatedSelect } from "./ActionDialog";
 import { HarptosCalendar } from "./HarptosCalendar";
 import { Encounters } from "./Encounters";
 import { Merchants } from "./Merchants";
@@ -23,7 +25,6 @@ import { Achievements } from "./Achievements";
 import { CollaborativeDiary } from "./CollaborativeDiary";
 import { Chronicle } from "./Chronicle";
 import { Reputation } from "./Reputation";
-import { ItemArtwork, ItemDetails, PersonalWallet } from "./Treasury";
 import { CampaignAppearance, CampaignSelector, CampaignWorkspace } from "./CampaignWorkspace";
 import { campaignInvitations, campaignLink, campaignRequest, campaignSettings, readProfile, selectedCampaignRef, supabase } from "./campaign";
 const PAGE_KEYS = ["tracker", "characters", "bestiary", "organizations", "npcs", "admin"];
@@ -133,7 +134,10 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
   const [pending, setPending] = useState(0);
 
   useEffect(() => {
-    const handlePop = () => setActiveView(parseView());
+    const handlePop = () => {
+      if (/^#\/?resources$/.test(window.location.hash)) setInventoryTab("group");
+      setActiveView(parseView());
+    };
     window.addEventListener("hashchange", handlePop);
     return () => window.removeEventListener("hashchange", handlePop);
   }, []);
@@ -236,7 +240,8 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
   const selectedCharacter = characters.find((row) => row.id === selectedCharacterRecord?.id) ?? null;
   const ownsSelectedCharacter = selectedCharacter?.user_id === currentUser?.id;
   const canEditSelectedCharacter = ownsSelectedCharacter && hasPagePermission("characters", "edit");
-  const [characterInventory, setCharacterInventory] = useState([]);
+  const [createIntent, setCreateIntent] = useState(null);
+  const [inventoryTab, setInventoryTab] = useState("group");
   const [characterDiary, setCharacterDiary] = useState({ loading: true, entries: [] });
 
   // Form drafts
@@ -252,7 +257,6 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
   const [allyDraft, setAllyDraft] = useState({ name: "", role: "", location: "", relationship: "", notes: "", organization_id: null });
   const [allyImageFile, setAllyImageFile] = useState(null);
   const [selectedAllyImage, setSelectedAllyImage] = useState(null);
-  const [inventoryDraft, setInventoryDraft] = useState({ item_name: "", quantity: 1, description: "" });
   const [charDiaryDraft, setCharDiaryDraft] = useState({ title: "", content: "" });
 
   // Error states
@@ -466,7 +470,7 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
       setCharacterError("");
       setCharacterDraft(blankCharacter());
       refreshCharacters();
-      return;
+      return true;
     }
     setCharacterError(await readErrorMessage(response, t('characters.createError')));
   };
@@ -521,48 +525,13 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
   const loadCharacterDetails = async (character) => {
     const requestId = ++characterDetailRequest.current;
     setSelectedCharacter(character);
-    setCharacterInventory([]);
     setCharacterDiary({ loading: true, entries: [] });
-
-    const ownsCharacter = character.user_id === currentUser?.id;
-    const [inventoryResponse, diaryResponse] = await Promise.all([
-      ownsCharacter ? request(`/characters/${character.id}/inventory`) : null,
-      request(`/characters/${character.id}/diary`),
-    ]);
-    const [inventory, diary] = await Promise.all([
-      inventoryResponse?.ok ? inventoryResponse.json() : [],
-      diaryResponse.ok ? diaryResponse.json() : [],
-    ]);
+    const diaryResponse = await request(`/characters/${character.id}/diary`);
+    const diary = diaryResponse.ok ? await diaryResponse.json() : [];
     if (requestId !== characterDetailRequest.current) return;
-    setCharacterInventory(inventory);
     setCharacterDiary({ loading: false, entries: diary, failed: !diaryResponse.ok });
   };
 
-  // Character Inventory: Add Item
-  const addInventoryItem = async (event) => {
-    event.preventDefault();
-    if (!selectedCharacter) return;
-
-    const response = await request(`/characters/${selectedCharacter.id}/inventory`, {
-      method: "POST",
-      body: { ...inventoryDraft, character_id: selectedCharacter.id },
-    });
-
-    if (response.ok) {
-      setInventoryDraft({ item_name: "", quantity: 1, description: "" });
-      loadCharacterDetails(selectedCharacter);
-    }
-  };
-
-  // Character Inventory: Delete Item
-  const deleteInventoryItem = async (itemId) => {
-    await request(`/inventory/${itemId}`, {
-      method: "DELETE",
-    });
-    loadCharacterDetails(selectedCharacter);
-  };
-
-  // Character Diary: Add Entry
   const addCharacterDiaryEntry = async (event) => {
     event.preventDefault();
     if (!selectedCharacter) return;
@@ -575,7 +544,10 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
     if (response.ok) {
       setCharDiaryDraft({ title: "", content: "" });
       loadCharacterDetails(selectedCharacter);
+      return true;
     }
+    throw new Error(await readErrorMessage(response, t("diary.createError")));
+
   };
 
   // Bestiary: Submit Creature
@@ -601,7 +573,7 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
       setCreatureError("");
       setCreatureDraft({ name: "", creature_type: "", challenge_rating: "", armor_class: 0, hit_points: "", speed: "", abilities: "", weaknesses: "", resistances: "", immunities: "", notes: "" });
       refreshCreatures();
-      return;
+      return true;
     }
     setCreatureError(await readErrorMessage(response, t("bestiary.createError")));
   };
@@ -637,7 +609,7 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
       setAllyError("");
       setAllyDraft({ name: "", role: "", location: "", relationship: "", notes: "", organization_id: null });
       refreshAllies();
-      return;
+      return true;
     }
     setAllyError(await readErrorMessage(response, t("npcs.createError")));
   };
@@ -700,6 +672,7 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
       form.reset();
       setOrgError("");
       refreshOrganizations();
+      return true;
     } else {
       setOrgError(await readErrorMessage(res, t("organizations.createError")));
     }
@@ -993,12 +966,35 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
   ];
   const notices = diaryLinks.slice(0, 5);
 
+  const createActions = [
+    { action: "characters", view: "characters", label: t("characters.create"), group: t("nav.characters"), allowed: hasPagePermission("characters", "edit") },
+    { action: "npc", view: "npcs", label: t("admin.addNPC"), group: t("nav.locations"), allowed: hasPagePermission("npcs", "edit") },
+    { action: "org", view: "organizations", label: t("admin.addOrg"), group: t("nav.locations"), allowed: hasPagePermission("organizations", "edit") },
+    { action: "creature", view: "bestiary", label: t("admin.addCreature"), group: t("nav.locations"), allowed: hasPagePermission("bestiary", "edit") },
+    { action: "encounter", view: "encounters", label: "Nuevo encuentro", group: "Campaña", allowed: campaign?.is_director && hasPagePermission("tracker") },
+    { action: "session", view: "chronicle", label: "Nueva sesión", group: "Campaña", allowed: campaign?.is_director && hasPagePermission("tracker") },
+    { action: "quest", view: "chronicle", label: "Nueva misión", group: "Campaña", allowed: (campaign?.is_director || commentAuthors.length > 0) && hasPagePermission("tracker") },
+    { action: "diary", view: "chronicle", label: "Nueva entrada", group: "Campaña", allowed: (campaign?.is_director || commentAuthors.length > 0) && hasPagePermission("tracker") },
+    { action: "calendarEvent", view: "calendar", label: "Nuevo acontecimiento", group: "Campaña", allowed: campaign?.is_director && hasPagePermission("tracker") },
+    { action: "rumor", view: "investigation", label: "Anotar rumor", group: "Campaña", allowed: (campaign?.is_director || commentAuthors.length > 0) && hasPagePermission("tracker") },
+    { action: "document", view: "correspondence", label: "Redactar documento", group: "Campaña", allowed: (campaign?.is_director || commentAuthors.length > 0) && hasPagePermission("tracker") },
+    { action: "shop", view: "merchants", label: "Crear tienda", group: t("nav.inventory"), allowed: campaign?.is_director && hasPagePermission("tracker") },
+    { action: "marker", view: "tracker", label: t("shell.addLocation"), group: t("nav.locations"), allowed: trackerMap && hasPagePermission("tracker","edit") },
+  ].filter(({ allowed }) => allowed);
+
   return (
+    <CreationIntent.Provider value={createIntent ? { action: createIntent, acknowledge: () => setCreateIntent(null) } : null}>
     <AppShell theme={campaign?.theme} accent={campaign?.accent} page={activeView}
       sidebar={isAuthenticated ? <CampaignNavigation activeView={activeView} navigate={navigate} permitted={hasPagePermission} /> : null}
       header={<AppHeader campaign={campaign} emblem={images[campaign?.emblem_path]}
         selector={campaign && <CampaignSelector campaign={campaign} campaigns={campaigns} isSuperadmin={isSuperadmin} />}
-        user={currentUser?.username} entries={searchEntries} notices={notices}
+        user={currentUser?.username} entries={searchEntries} notices={notices} createActions={createActions}
+        onCreate={({ action, view }) => {
+          if (action === "marker") setPlacingMarker(true);
+          else setCreateIntent(action);
+          if (action === "characters") setSelectedCharacter(null);
+          navigate(view);
+        }}
         preferences={<LanguagePicker />} logout={logout}
         authActions={["login", "register"].map((view) => <button key={view} type="button"
           aria-current={activeView === view ? "page" : undefined} onClick={() => navigate(view)}>{t(`nav.${view}`)}</button>)} />}>
@@ -1324,13 +1320,22 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
       {activeView === "inventory" && isAuthenticated && hasPagePermission("tracker") && (
         <section className="inventory-page">
           <PageHeader title={t("nav.inventory")} />
-          <GroupInventory userId={userId} director={campaign?.is_director} revision={closedSessions}
+          <div className="inventory-tabs row" role="group" aria-label={t("nav.inventory")}>
+            <button type="button" aria-pressed={inventoryTab === "group"} onClick={() => setInventoryTab("group")}>{t("nav.inventoryGroup")}</button>
+            {hasPagePermission("characters") && <button type="button" aria-pressed={inventoryTab === "personal"}
+              onClick={() => setInventoryTab("personal")}>{t("nav.inventoryPersonal")}</button>}
+          </div>
+          {inventoryTab === "personal" && hasPagePermission("characters")
+            ? <PersonalInventory characters={commentAuthors} editable={hasPagePermission("characters", "edit")} />
+            : <>
+              <GroupInventory userId={userId} director={campaign?.is_director} revision={closedSessions}
             characters={campaign?.is_director ? characters : commentAuthors} />
           <Achievements director={campaign?.is_director} groupsOnly />
+            </>}
         </section>
       )}
 
-      {activeView === "inventory" && isAuthenticated && hasPagePermission("tracker") && (
+      {activeView === "inventory" && inventoryTab === "group" && isAuthenticated && hasPagePermission("tracker") && (
         <section className="campaign-section inventory-resources">
           <details className="card">
             <summary>{t('resources.title')}</summary>
@@ -1447,9 +1452,8 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
             {!selectedCharacter ? (
               <>
                 {hasPagePermission("characters", "edit") && (
-                  <details className="character-creation">
-                    <summary>{t('characters.create')}</summary>
-                    <form onSubmit={submitCharacter} className="form">
+                  <ActionDialog action="characters" label={t("characters.create")}>
+                    {(close) => <CreationForm onSubmit={submitCharacter} onSaved={close} error={characterError}>
                     <input
                       value={characterDraft.name}
                       onChange={(e) => setCharacterDraft((old) => ({ ...old, name: e.target.value }))}
@@ -1493,8 +1497,8 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
                         onChange={(field, value) => setCharacterDraft((current) => ({ ...current, [field]: value }))} />
                     </details>
                     <button type="submit">{t('characters.create')}</button>
-                    </form>
-                  </details>
+                    </CreationForm>}
+                  </ActionDialog>
                 )}
                 {hasPagePermission("characters", "edit") && characterError ? <p className="error">{characterError}</p> : null}
 
@@ -1650,56 +1654,14 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
                   </section>
                 )}
 
-                {ownsSelectedCharacter && (
-                  <section className="character-sheet-panel">
-                    <h4>{t('characters.inventory')}</h4>
-                    <PersonalWallet key={selectedCharacter.id} characterId={selectedCharacter.id} />
-                    {canEditSelectedCharacter && (
-                      <form onSubmit={addInventoryItem} className="form">
-                      <input
-                        value={inventoryDraft.item_name}
-                        onChange={(e) => setInventoryDraft((old) => ({ ...old, item_name: e.target.value }))}
-                        placeholder={t('characters.itemName')}
-                        required
-                      />
-                      <input
-                        type="number"
-                        min="1"
-                        value={inventoryDraft.quantity}
-                        onChange={(e) => setInventoryDraft((old) => ({ ...old, quantity: Number(e.target.value) }))}
-                        placeholder={t('resources.quantity')}
-                      />
-                      <input
-                        value={inventoryDraft.description}
-                        onChange={(e) => setInventoryDraft((old) => ({ ...old, description: e.target.value }))}
-                        placeholder={t('common.description')}
-                      />
-                      <button type="submit">{t('characters.addItem')}</button>
-                      </form>
-                    )}
-                    <ul>
-                      {characterInventory.map((item) => (
-                        <li key={item.id} className="row">
-                          <span>
-                            {item.artwork_path && <ItemArtwork path={item.artwork_path} name={item.item_name} />}
-                            <strong>{item.item_name}</strong> x{item.quantity}
-                            {item.details ? <ItemDetails details={item.details} /> : item.description && ` - ${item.description}`}
-                          </span>
-                          {canEditSelectedCharacter && (
-                            <button type="button" onClick={() => deleteInventoryItem(item.id)}>
-                              {t('common.delete')}
-                            </button>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                )}
+                {ownsSelectedCharacter && <CharacterInventory key={`inventory-${selectedCharacter.id}`}
+                  character={selectedCharacter} editable={canEditSelectedCharacter} />}
 
                 <section className="character-sheet-panel">
                   <h4>{t('characters.diary')}</h4>
                   {canEditSelectedCharacter && (
-                    <form onSubmit={addCharacterDiaryEntry} className="form">
+                    <ActionDialog label={t("diary.add")}>
+                      {(close) => <CreationForm onSubmit={addCharacterDiaryEntry} onSaved={close}>
                     <input
                       value={charDiaryDraft.title}
                       onChange={(e) => setCharDiaryDraft((old) => ({ ...old, title: e.target.value }))}
@@ -1714,7 +1676,8 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
                       required
                     />
                     <button type="submit">{t('diary.add')}</button>
-                    </form>
+                    </CreationForm>}
+                      </ActionDialog>
                   )}
                   {characterDiary.loading ? (
                     <p role="status" className="character-sheet-empty">{t("common.loading")}</p>
@@ -1746,15 +1709,15 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
           <article className="bestiary-directory">
             <PageHeader title={t("bestiary.title")} />
             {hasPagePermission("bestiary", "edit") && (
-              <details className="character-sheet-panel">
-                <summary>{t("admin.addCreature")}</summary>
-                <form onSubmit={submitCreature} className="form">
+              <ActionDialog action="creature" label={t("admin.addCreature")}>
+                {(close) => <CreationForm onSubmit={submitCreature} onSaved={close} error={creatureError}>
                   <input
                     value={creatureDraft.name}
                     onChange={(e) => setCreatureDraft((old) => ({ ...old, name: e.target.value }))}
                     placeholder={t('admin.creatureName')}
                     required
                   />
+                  <details><summary>Estadísticas y detalles</summary>
                   <input
                     value={creatureDraft.creature_type}
                     onChange={(e) => setCreatureDraft((old) => ({ ...old, creature_type: e.target.value }))}
@@ -1817,10 +1780,10 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
                   </label>
                   {creatureImageFile && <small style={{ color: "var(--ink-mid)" }}>{creatureImageFile.name}</small>}
                   <EntryPrivacy collection="creatures" draft={creatureDraft} setDraft={setCreatureDraft} />
+                  </details>
                   <button type="submit">{t('admin.addCreature')}</button>
-                </form>
-                {creatureError ? <p className="error">{creatureError}</p> : null}
-              </details>
+                </CreationForm>}
+              </ActionDialog>
             )}
             <h3>{t('bestiary.encountered')}</h3>
             <ul className="statblock-list">
@@ -1903,9 +1866,8 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
           <div className="organization-directory">
             <PageHeader title={t("organizations.title")} />
             {hasPagePermission("organizations", "edit") && (
-              <details className="character-sheet-panel">
-                <summary>{t("admin.addOrg")}</summary>
-                <form onSubmit={submitOrganization} className="form">
+              <ActionDialog action="org" label={t("admin.addOrg")}>
+                {(close) => <CreationForm onSubmit={submitOrganization} onSaved={close} error={orgError}>
                   <input
                     value={orgDraft.name}
                     onChange={(e) => setOrgDraft((d) => ({ ...d, name: e.target.value }))}
@@ -1923,9 +1885,8 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
                   </label>
                   <EntryPrivacy collection="organizations" draft={orgDraft} setDraft={setOrgDraft} />
                   <button type="submit">{t('admin.addOrgBtn')}</button>
-                </form>
-                {orgError ? <p className="error">{orgError}</p> : null}
-              </details>
+                </CreationForm>}
+              </ActionDialog>
             )}
 
             {organizations.length === 0 && (
@@ -2035,9 +1996,8 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
           <article className="npc-directory">
             <PageHeader title={t("npcs.title")} />
             {hasPagePermission("npcs", "edit") && (
-              <details className="character-sheet-panel">
-                <summary>{t("admin.addNPC")}</summary>
-                <form onSubmit={submitAlly} className="form">
+              <ActionDialog action="npc" label={t("admin.addNPC")}>
+                {(close) => <CreationForm onSubmit={submitAlly} onSaved={close} error={allyError}>
                   <input
                     value={allyDraft.name}
                     onChange={(e) => setAllyDraft((old) => ({ ...old, name: e.target.value }))}
@@ -2054,6 +2014,17 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
                     onChange={(e) => setAllyDraft((old) => ({ ...old, location: e.target.value }))}
                     placeholder={t('admin.locationPlaceholder')}
                   />
+                  <RelatedSelect label={t("nav.organizations")} options={organizations}
+                    selected={allyDraft.organization_id} empty={t("admin.noOrgOption")}
+                    onSelect={(organization_id) => setAllyDraft((old) => ({ ...old, organization_id }))}
+                    create={hasPagePermission("organizations","edit") ? async (name) => {
+                      const response = await request("/organizations",{ method: "POST", body: { name } });
+                      if (!response.ok) throw new Error(await readErrorMessage(response,t("organizations.createError")));
+                      const organization = await response.json();
+                      refreshOrganizations();
+                      return organization;
+                    } : null} />
+                  <details><summary>Detalles del PNJ</summary>
                   <textarea
                     value={allyDraft.relationship}
                     onChange={(e) => setAllyDraft((old) => ({ ...old, relationship: e.target.value }))}
@@ -2066,24 +2037,15 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
                     placeholder={t('common.notes')}
                     rows={3}
                   />
-                  <select
-                    value={allyDraft.organization_id ?? ""}
-                    onChange={(e) => setAllyDraft((old) => ({ ...old, organization_id: e.target.value ? Number(e.target.value) : null }))}
-                  >
-                    <option value="">{t('admin.noOrgOption')}</option>
-                    {organizations.map((org) => (
-                      <option key={org.id} value={org.id}>{org.name}</option>
-                    ))}
-                  </select>
                   <label style={{ fontSize: "0.9rem", cursor: "pointer" }}>
                     <ImageIcon size={16} aria-hidden="true" /> {allyImageFile ? allyImageFile.name : t('admin.portraitOptional')}
                     <input type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => setAllyImageFile(e.target.files[0] || null)} />
                   </label>
                   <EntryPrivacy collection="allies" draft={allyDraft} setDraft={setAllyDraft} />
+                  </details>
                   <button type="submit">{t('admin.addNPCBtn')}</button>
-                </form>
-                {allyError ? <p className="error">{allyError}</p> : null}
-              </details>
+                </CreationForm>}
+              </ActionDialog>
             )}
 
             <h3>{t('npcs.known')}</h3>
@@ -2274,6 +2236,7 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
         </section>
       ) : null}
     </AppShell>
+    </CreationIntent.Provider>
   );
 }
 
