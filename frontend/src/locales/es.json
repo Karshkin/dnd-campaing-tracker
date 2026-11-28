@@ -4,8 +4,14 @@
     "subtitle": "Tomo de Aventuras"
   },
   "campaigns": {
+    "issueInvitation": "Generar enlace",
+    "revokeInvitation": "Revocar enlace",
+    "invitationRevoked": "Enlace revocado.",
+    "invitationHelp": "El enlace caduca a los 30 días. Generar otro revoca el anterior. Copia el enlace antes de cerrar esta página.",
+    "invitationUnavailable": "La invitación no está disponible. Pide un enlace nuevo a la dirección de la campaña.",
+    "continueWithoutInvitation": "Continuar sin invitación",
     "slug": "Identificador del enlace",
-    "slugHelp": "Usa letras minúsculas, números y guiones. Si lo cambias, comparte el nuevo enlace de registro.",
+    "slugHelp": "Usa letras minúsculas, números y guiones.",
     "registrationLink": "Enlace de registro",
     "slugTaken": "Ese identificador ya está en uso.",
     "superadmin": "Superadministración",

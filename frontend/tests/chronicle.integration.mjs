@@ -836,6 +836,30 @@ try {
   assert.ok((await movement(member, deposit)).error);
   assert.equal(await wallet(member, "group_id", group), currentCoins + deposit.quantity);
   assert.equal(ok(await manageGroup(director, "impact", group)).history, impact.history);
+  const token = ok(await other.rpc("manage_campaign_invitation", { action: "issue" }));
+  const inviteUrl = new URL(base);
+  // The query string deliberately names the wrong campaign. Postgres resolves the token.
+  inviteUrl.searchParams.set("invite", token);
+  inviteUrl.hash = "register";
+  const invitedPage = await browser.newPage({ locale: "es-ES" });
+  const inviteUsername = `Invitado ${run}`;
+  await invitedPage.goto(inviteUrl.href);
+  await invitedPage.getByPlaceholder(/Usuario/).fill(inviteUsername);
+  await invitedPage.getByPlaceholder(/Correo/).fill(`invite-ui-${run}@example.com`);
+  await invitedPage.locator('input[type="password"]').nth(0).fill(password);
+  await invitedPage.locator('input[type="password"]').nth(1).fill(password);
+  await invitedPage.locator('form button[type="submit"]').click();
+  await invitedPage.getByRole("heading", { name: "Inicio de campaña", exact: true }).waitFor();
+  const joinedUrl = new URL(invitedPage.url());
+  assert.equal(joinedUrl.searchParams.get("campaign"), `other-${run}`);
+  assert.equal(joinedUrl.searchParams.has("invite"), false);
+  const invitedAccount = ok(await admin.from("profiles").select("id").eq("username",inviteUsername).single());
+  cleanup.push(() => admin.auth.admin.deleteUser(invitedAccount.id));
+  assert.deepEqual(ok(await admin.from("campaign_members").select("campaign_id,is_director").eq("user_id",invitedAccount.id)),
+    [{ campaign_id: otherId, is_director: false }]);
+  await invitedPage.reload();
+  await invitedPage.getByRole("heading", { name: "Inicio de campaña", exact: true }).waitFor();
+  assert.equal(ok(await admin.from("page_permissions").select("page_key").eq("user_id",invitedAccount.id)).length,6);
   console.log("Passed chronicle, reputation, atomic treasury, access controls and browser checks.");
 } finally {
   await browser?.close();

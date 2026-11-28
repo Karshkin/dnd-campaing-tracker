@@ -107,11 +107,23 @@ try {
   assert.deepEqual(ok(await outside.from("campaigns").select("id").eq("id", otherCampaignId)), []);
   assert.ok((await outside.rpc("manage_campaign", { action: "roster" })).error);
 
+  const globalOther = scopedClient(otherSlug);
+  ok(await globalOther.auth.setSession(dmSession));
+  const invitations = (client, action, max_uses = null) =>
+    client.rpc("manage_campaign_invitation", { action, max_uses });
+  const redeem = (client, token) => client.rpc("claim_campaign_invitation", { token });
+  const linkToken = ok(await invitations(globalOther, "issue"));
+  assert.equal(ok(await outsider.rpc("check_campaign_invitation", { token: linkToken })), true);
+  assert.equal(ok(await outsider.rpc("check_campaign_invitation", { token: otherSlug })), false);
+  assert.ok((await redeem(outsider, linkToken)).error);
+  assert.ok((await invitations(supabase, "issue")).error);
+  assert.equal(ok(await redeem(supabase, "invalid")), null);
+
   const linkAccount = scopedClient(otherSlug);
   const linkEmail = `link-${run}@example.com`;
   const linkUser = ok(await linkAccount.auth.signUp({
     email: linkEmail, password,
-    options: { data: { username: `Link ${run}`, campaign_slug: otherSlug, is_admin: true } },
+    options: { data: { username: `Link ${run}`, campaign_invite: linkToken, campaign_slug: `campaign-${run}`, is_director: true, is_admin: true } },
   })).user;
   cleanup.push(() => admin.auth.admin.deleteUser(linkUser.id));
   ok(await linkAccount.auth.signInWithPassword({ email: linkEmail, password }));
@@ -129,9 +141,60 @@ try {
   assert.deepEqual(ok(await linkAccount.rpc("manage_campaign", { action: "directory" }))
     .campaigns.map(({ id }) => id), [otherCampaignId]);
 
-  const globalOther = scopedClient(otherSlug);
-  ok(await globalOther.auth.setSession(dmSession));
+  const confirmedMember = ok(await admin.from("campaign_members").select("is_director")
+    .eq("campaign_id", otherCampaignId).eq("user_id", linkUser.id).single());
+  assert.equal(confirmedMember.is_director, false);
+  const permissions = ok(await admin.from("page_permissions").select("page_key,permission_level")
+    .eq("campaign_id", otherCampaignId).eq("user_id", linkUser.id));
+  assert.deepEqual(Object.fromEntries(permissions.map((row) => [row.page_key,row.permission_level])),
+    { tracker: "view", characters: "edit", bestiary: "view", organizations: "view", npcs: "view", admin: "none" });
+  assert.deepEqual(ok(await linkAccount.from("campaigns").select("id")), [{ id: otherCampaignId }]);
+  assert.ok((await linkAccount.from("campaign_members").update({ is_director: true }).eq("user_id",linkUser.id)).error);
+  assert.equal(ok(await redeem(linkAccount,linkToken)),otherSlug);
+  assert.equal(ok(await redeem(linkAccount,linkToken)),otherSlug);
+
+  // Generate a real Auth confirmation link without sending email to an external address.
+  const delayedEmail = `confirm-${run}@example.com`;
+  const delayed = ok(await admin.auth.admin.generateLink({
+    type: "signup", email: delayedEmail, password,
+    options: { data: { username: `Delayed ${run}`, campaign_invite: linkToken },
+      redirectTo: "http://localhost/dnd-campaing-tracker/" },
+  }));
+  cleanup.push(() => admin.auth.admin.deleteUser(delayed.user.id));
+  assert.ok(!delayed.user.email_confirmed_at);
+  assert.deepEqual(ok(await admin.from("campaign_members").select("user_id").eq("user_id",delayed.user.id)),[]);
+  const callback = scopedClient(otherSlug);
+  ok(await callback.auth.verifyOtp({ token_hash: delayed.properties.hashed_token, type: "signup" }));
+  assert.equal(ok(await callback.rpc("manage_campaign",{ action: "self" })).is_admin,false);
+  assert.equal(ok(await admin.from("campaign_members").select("is_director").eq("user_id",delayed.user.id).single()).is_director,false);
+  assert.equal(ok(await redeem(callback,linkToken)),otherSlug);
+  assert.equal(ok(await admin.from("page_permissions").select("page_key").eq("user_id",delayed.user.id)).length,6);
+
+  const singleUse = ok(await invitations(globalOther,"issue",1));
+  assert.equal(ok(await outsider.rpc("check_campaign_invitation",{ token: linkToken })),false);
+  const simultaneous = (await Promise.all([redeem(supabase,singleUse),redeem(second,singleUse)])).map(ok);
+  assert.deepEqual(simultaneous.map(Boolean).sort(),[false,true]);
+  const joined = simultaneous[0] ? supabase : second;
+  assert.equal(ok(await redeem(joined,singleUse)),otherSlug);
+  assert.equal(ok(await outsider.rpc("check_campaign_invitation",{ token: singleUse })),false);
+  const joinedDirectory = ok(await joined.rpc("manage_campaign",{ action:"directory" }));
+  assert.deepEqual(joinedDirectory.campaigns.map(({ id }) => id).sort(),[campaignId,otherCampaignId].sort());
+
+  const revoked = ok(await invitations(globalOther,"issue"));
+  const pendingRevocation = ok(await admin.auth.admin.generateLink({
+    type: "signup", email: `revoked-${run}@example.com`, password,
+    options: { data: { username: `Revoked ${run}`, campaign_invite: revoked } },
+  }));
+  cleanup.push(() => admin.auth.admin.deleteUser(pendingRevocation.user.id));
+  ok(await invitations(globalOther,"revoke"));
+  assert.equal(ok(await redeem(simultaneous[0] ? second : supabase,revoked)),null);
+  const revokedCallback = scopedClient(otherSlug);
+  ok(await revokedCallback.auth.verifyOtp({ token_hash: pendingRevocation.properties.hashed_token, type: "signup" }));
+  assert.deepEqual(ok(await admin.from("campaign_members").select("user_id").eq("user_id",pendingRevocation.user.id)),[]);
+  assert.equal(ok(await redeem(revokedCallback,revoked)),null);
+
   ok(await globalOther.rpc("manage_campaign", { action: "director", payload: { userId: linkUser.id, director: true } }));
+  assert.equal(ok(await redeem(linkAccount,linkToken)),otherSlug);
   assert.equal(ok(await linkAccount.rpc("manage_campaign", { action: "self" })).is_admin, true);
   assert.ok((await linkAccount.rpc("manage_campaign", {
     action: "director", payload: { userId: dm.id, director: false },

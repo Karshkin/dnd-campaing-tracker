@@ -3,16 +3,21 @@ import { createClient } from "@supabase/supabase-js";
 const url = import.meta.env.VITE_SUPABASE_URL;
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 export let selectedCampaignRef = new URLSearchParams(globalThis.location?.search).get("campaign");
-export function campaignLink(slug, view = "") {
+export function campaignLink(slug, view = "", invite) {
   const link = new URL(import.meta.env.BASE_URL, window.location.origin);
   if (slug) link.searchParams.set("campaign", slug);
+  if (invite) link.searchParams.set("invite", invite);
   link.hash = view;
   return link;
 }
 
-export function replaceCampaignRef(slug) {
+export function replaceCampaignRef(slug, { consumeInvitation = false } = {}) {
   const link = new URL(window.location.href);
   link.searchParams.set("campaign", slug);
+  if (consumeInvitation) {
+    link.searchParams.delete("invite");
+    link.hash = "/home";
+  }
   window.history.replaceState(window.history.state, "", link);
   selectedCampaignRef = slug;
 }
@@ -90,6 +95,18 @@ function campaignAction(action, payload = {}) {
 export function readProfile() {
   return campaignAction("self");
 }
+
+export const campaignInvitations = {
+  check(token) {
+    return value(supabase.rpc("check_campaign_invitation", { token }));
+  },
+  claim(token) {
+    return value(supabase.rpc("claim_campaign_invitation", { token }));
+  },
+  manage(action) {
+    return value(supabase.rpc("manage_campaign_invitation", { action }));
+  },
+};
 
 export const campaignSettings = {
   list() {
