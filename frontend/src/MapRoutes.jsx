@@ -1,3 +1,4 @@
+import { EmptyState } from "./DesignSystem";
 import { Route, Pencil } from "lucide-react";
 import { ActionDialog } from "./ActionDialog";
 import { SideDialog } from "./CampaignShell";
@@ -88,8 +89,8 @@ function MapRoutes({ mapId, routes, places, director, characters, selected, sele
       <div className="chronicle-flow atlas-routes-content">
       {!routes.data && !routes.error && <p role="status">Cargando rutas…</p>}
       {(routes.error || mutation.error) && <p role="alert">{routes.error || mutation.error}</p>}
-      {!routes.error && routes.data?.length === 0 && <p>No hay rutas visibles en este mapa.</p>}
-      {!routes.error && routes.data?.length > 0 && <ul className="chronicle-list">{routes.data.map((route) => <li key={route.id} data-route-id={route.id}>
+      {!routes.error && routes.data?.length === 0 && <EmptyState>No hay rutas visibles en este mapa.</EmptyState>}
+      {!routes.error && routes.data?.length > 0 && <ul className="chronicle-list entity-grid">{routes.data.map((route) => <li key={route.id} data-route-id={route.id}>
         <button type="button" aria-pressed={selected === route.id} onClick={() => select(selected === route.id ? null : route.id)}>{route.name}</button>
         {lookup.size > 0 && <p>{route.waypoints.map((id) => lookup.get(id) ?? "Localización eliminada").join(" → ")}</p>}
         {route.description && <p>{route.description}</p>}

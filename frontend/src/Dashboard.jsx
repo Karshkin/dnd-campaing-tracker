@@ -1,3 +1,4 @@
+import { StatCard } from "./DesignSystem";
 import { useCallback } from "react";
 import { supabase } from "./campaign";
 import { useCampaignQuery } from "./ChronicleControls";
@@ -60,6 +61,15 @@ export function Dashboard({ director, characters, navigate, views }) {
       </div>
       {director && <button type="button" onClick={() => navigate("admin")}>Gestionar campaña</button>}
     </header>
+    <nav className="dashboard-shortcuts" aria-label="Accesos rápidos">
+      {[["tracker","Atlas"],["chronicle","Crónica"],["characters","Personajes"],["inventory","Inventario"]]
+        .filter(([route]) => views.includes(route)).map(([route,label]) => <button key={route} type="button" onClick={() => navigate(route)}>{label}</button>)}
+    </nav>
+    <dl className="stat-grid">
+      <StatCard label="Misiones activas en el resumen" value={data.quests.length} />
+      <StatCard label="Entradas recientes en el resumen" value={data.diary.length} />
+      <StatCard label="Movimientos de actividad en el resumen" value={data.activity.length} />
+    </dl>
     <div className="grid">
       {!director && <section className="card"><h3>Mis personajes</h3>
         {characters.length ? <ul>{characters.map(({ id, name }) => <li key={id}>{name}</li>)}</ul> : <p>Todavía no tienes personajes.</p>}

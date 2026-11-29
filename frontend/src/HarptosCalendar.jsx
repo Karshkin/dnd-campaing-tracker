@@ -1,3 +1,5 @@
+import { EmptyState, EntityCard, EntityGrid, SectionHeading } from "./DesignSystem";
+import { SideDialog } from "./CampaignShell";
 import { useCreateAction } from "./ActionDialog";
 import { Plus as CreateIcon } from "lucide-react";
 import { useCallback, useState } from "react";
@@ -53,9 +55,11 @@ export function HarptosCalendar({ director, characters }) {
   if (error) return <p role="alert">{error}</p>;
   if (!data) return <p role="status">Cargando calendario…</p>;
   const current = data.clock?.world_day;
-  return <article className="card chronicle-flow">
-    <h2>Calendario de Harptos</h2>
-    <p>{current === undefined ? "Fecha de campaña sin establecer" : formatHarptos(current)}</p>
+  return <article className="chronicle-flow">
+    <SectionHeading title="Calendario de Harptos"
+      description={current === undefined ? "Fecha de campaña sin establecer" : formatHarptos(current)}
+      actions={director && <button className="primary-action" type="button" onClick={() => { setEditing({}); setSession(""); setWorldDay(current ?? 0); }}>
+        <CreateIcon size={17} aria-hidden="true" /> Nuevo acontecimiento</button>} />
     {mutation.error && <p role="alert">{mutation.error}</p>}
     {director && <details><summary>Fecha y avance del mundo</summary>
       <form className="form" onSubmit={(event) => {
@@ -74,8 +78,7 @@ export function HarptosCalendar({ director, characters }) {
         <button disabled={mutation.busy}>Avanzar calendario</button>
       </form>}
     </details>}
-    {director && <button type="button" onClick={() => { setEditing({}); setSession(""); setWorldDay(current ?? 0); }}><CreateIcon size={17} aria-hidden="true" /> Nuevo acontecimiento</button>}
-    {editing && <form className="form" key={editing.id ?? "new"} onSubmit={async (event) => {
+    {editing && <SideDialog title={editing.id ? "Editar acontecimiento" : "Nuevo acontecimiento"} guardChanges close={() => setEditing(null)}><form className="form" key={editing.id ?? "new"} onSubmit={async (event) => {
       event.preventDefault();
       const fields = new FormData(event.currentTarget);
       const draft = {
@@ -98,9 +101,9 @@ export function HarptosCalendar({ director, characters }) {
       <label>Notas <textarea name="notes" defaultValue={editing.notes} /></label>
       <div className="chronicle-actions"><button disabled={mutation.busy}>Guardar acontecimiento</button>
         <button type="button" onClick={() => setEditing(null)}>Cancelar</button></div>
-    </form>}
-    {data.events.length === 0 && <p>No hay acontecimientos visibles.</p>}
-    <ul className="chronicle-list">{data.events.map((event) => <li key={event.id} className="chronicle-panel">
+    </form></SideDialog>}
+    {data.events.length === 0 && <EmptyState>No hay acontecimientos visibles.</EmptyState>}
+    <EntityGrid>{data.events.map((event) => <EntityCard key={event.id}>
       <h3>{event.title}</h3>
       <p>{formatHarptos(event.world_day)}{event.duration > 0 && ` · ${event.duration} días`}
         {event.kind === "travel" && " · Viaje"}{event.private && " · Privado"}</p>
@@ -113,6 +116,6 @@ export function HarptosCalendar({ director, characters }) {
         }}>Eliminar acontecimiento</button>
       </div>}
       <VisibilityEditor kind="harptos_events" id={event.id} characters={director && !event.private ? characters : null} />
-    </li>)}</ul>
+    </EntityCard>)}</EntityGrid>
   </article>;
 }

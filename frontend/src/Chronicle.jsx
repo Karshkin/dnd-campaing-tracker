@@ -1,8 +1,10 @@
+import { EmptyState, FilterBar, RecordBrowser, SearchBar } from "./DesignSystem";
+import { ActionDialog } from "./ActionDialog";
 import { CreationIntent, useCreateAction } from "./ActionDialog";
 import { useContext } from "react";
 import { Plus as CreateIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { PageHeader } from "./CampaignShell";
+import { PageHeader, SideDialog } from "./CampaignShell";
 import { useEffect, useCallback, useLayoutEffect, useRef, useState } from "react";
 import { CollaborativeQuests } from "./CollaborativeQuests";
 import DOMPurify from "dompurify";
@@ -60,7 +62,6 @@ function SessionEditor({ session, data, entities, characters, onSave, busy, onCa
       links: Object.entries(links).flatMap(([key, ids]) => ids.map((id) => ({ [key]: id }))),
     });
   }}>
-    <h3>{session.id ? "Editar sesión" : "Nueva sesión"}</h3>
     <label>Título <input name="title" maxLength={120} required defaultValue={session.title} /></label>
     <div className="chronicle-actions">
       <label>Fecha <input name="played_on" type="date" required defaultValue={session.played_on} /></label>
@@ -255,7 +256,7 @@ export function Chronicle({ campaignId, director, characters, organizations, all
   const session = sessions.find(({ id }) => id === current) ?? sessions[0];
 
   return <article className="chronicle">
-    <PageHeader title={t("nav.chronicle")} />
+    <PageHeader title={t("nav.chronicle")} description="Consulta sesiones, misiones, diario y galería en una sola cronología." />
     <nav className="section-nav" aria-label={t("nav.chronicle")}>
       {["sessions", "quests", "gallery", "archive"].map((view) => (
         <button key={view} type="button" aria-pressed={section === view}
@@ -276,7 +277,7 @@ export function Chronicle({ campaignId, director, characters, organizations, all
       {legacy(search, data.sessions)}
     </section>}
     {section === "sessions" && <section className="chronicle-flow">
-      {director && <details><summary>Gestionar capítulos</summary>
+      {director && <ActionDialog label="Gestionar capítulos">{() => <>
         <ul className="chronicle-list">{data.chapters.map((row) => <li key={row.id}>{row.title}
           <button type="button" onClick={() => setChapterEdit(row)}>Editar capítulo</button></li>)}</ul>
         <form className="form" key={chapterEdit?.id ?? "new"} onSubmit={async (event) => {
@@ -292,21 +293,28 @@ export function Chronicle({ campaignId, director, characters, organizations, all
           <button disabled={mutation.busy}>{chapterEdit ? "Guardar capítulo" : "Añadir capítulo"}</button>
           {chapterEdit && <button type="button" onClick={() => setChapterEdit(null)}>Cancelar</button>}
         </form>
-      </details>}
-      <div className="chronicle-actions">
-        <label>Buscar en la crónica <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} /></label>
+      </>}</ActionDialog>}
+      <FilterBar>
+        <SearchBar label="Buscar en la crónica" value={search} onChange={setSearch} />
         <SelectRow label="Capítulo" rows={data.chapters} value={chapter} onChange={setChapter} empty="Todos" />
         <SelectRow label="Estado de sesión" rows={rows(states).filter(({ id }) => director || id !== "draft")}
           value={status} onChange={setStatus} empty="Todos" />
         {director && <button type="button" onClick={() => { setEditing(emptySession); setClosing(null); }}><CreateIcon size={17} aria-hidden="true" /> Nueva sesión</button>}
-      </div>
-      {editing && <SessionEditor key={editing.id ?? "new"} session={editing} data={data} entities={entities}
+      </FilterBar>
+      {editing && <SideDialog title={editing.id ? "Editar sesión" : "Nueva sesión"} guardChanges close={() => setEditing(null)}><SessionEditor key={editing.id ?? "new"} session={editing} data={data} entities={entities}
         characters={characters} busy={mutation.busy} onCancel={() => setEditing(null)} onSave={async (payload) => {
           if (await mutation.run(() => campaignChronicle.action("save_session", payload))) setEditing(null);
-        }} />}
-      {session ? <>
-        <SelectRow label="Sesión" rows={sessions.map((row) => ({ ...row, title: `${row.played_on} · ${row.title}` }))}
-          value={session.id} onChange={(id) => { setCurrent(id); setClosing(null); }} />
+        }} />
+        {mutation.error && <p role="alert">{mutation.error}</p>}
+      </SideDialog>}
+      {session ? <RecordBrowser className="chronicle-timeline">
+        <ol className="record-index" aria-label="Cronología de sesiones">
+          {sessions.map((row) => <li key={row.id}><button type="button" aria-pressed={row.id === session.id}
+            onClick={() => { setCurrent(row.id); setClosing(null); }}>
+            <time dateTime={row.played_on}>{new Date(`${row.played_on}T00:00:00`).toLocaleDateString()}</time>
+            <strong>{row.title}</strong>
+          </button></li>)}
+        </ol>
         <section className="chronicle-panel chronicle-reading" id={`session-${session.id}`}>
           <h3>{session.title}</h3>
           <p><time dateTime={session.played_on}>{new Date(`${session.played_on}T00:00:00`).toLocaleDateString()}</time> · {states[session.status]}
@@ -339,7 +347,7 @@ export function Chronicle({ campaignId, director, characters, organizations, all
           {closing === session.id && session.status !== "closed" && <Closure key={session.id} session={session}
             data={data} entities={entities} characters={characters} mutation={mutation} onDone={() => { setClosing(null); onClose(); }} />}
         </section>
-      </> : <p>No hay sesiones que coincidan con los filtros.</p>}
+      </RecordBrowser> : <EmptyState>No hay sesiones que coincidan con los filtros.</EmptyState>}
     </section>}
   </article>;
 }

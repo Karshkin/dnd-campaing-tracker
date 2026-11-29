@@ -1,3 +1,5 @@
+import { EmptyState, EntityCard, EntityGrid, FilterBar, SectionHeading, SearchBar, StatCard, StatusBadge, matchesSearch } from "./DesignSystem";
+import { SideDialog } from "./CampaignShell";
 import { useCreateAction } from "./ActionDialog";
 import { Plus as CreateIcon } from "lucide-react";
 import { useCallback, useState } from "react";
@@ -7,6 +9,7 @@ import { SelectRow, useCampaignMutation, useCampaignQuery } from "./ChronicleCon
 import { VisibilityEditor } from "./VisibilityEditor";
 import "./investigation.css";
 
+const tones = { unverified: "warning", confirmed: "positive", refuted: "negative" };
 const statuses = { unverified: "Sin verificar", confirmed: "Confirmado", refuted: "Desmentido" };
 const kinds = { clue: "Pista", npc: "PNJ", organization: "Organización", place: "Localización",
   document: "Documento", rumor: "Rumor", quest: "Misión", event: "Acontecimiento" };
@@ -153,6 +156,7 @@ export function Investigation({ director, authors, characters, userId }) {
   const [draft,setDraft] = useState(null);
   useCreateAction("rumor", director || authors.length > 0, () => { setTab("rumors"); setDraft({}); });
   const [status,setStatus] = useState("");
+  const [search,setSearch] = useState("");
   const load = useCallback(async () => {
     const [rumors,nodes,edges,...sources] = await Promise.all([
       campaignChronicle.list("campaign_rumors","heard_on"),
@@ -166,36 +170,57 @@ export function Investigation({ director, authors, characters, userId }) {
   },[]);
   const { data,error,refresh } = useCampaignQuery(load);
   const mutation = useCampaignMutation(refresh);
-  if (error) return <p role="alert">{error}</p>;
-  if (!data) return <p role="status">Cargando investigación…</p>;
+  if (error) return <EmptyState role="alert">{error} <button onClick={refresh}>Reintentar</button></EmptyState>;
+  if (!data) return <EmptyState role="status">Cargando investigación…</EmptyState>;
+  const visible = data.rumors.filter((row) => (!status || row.status === status)
+    && matchesSearch(search, row.title, row.body, row.origin, row.author_character_name, row.author_account_name));
   return <section className="chronicle-flow">
-    <h2>Rumores e investigación</h2>
+    <SectionHeading title="Rumores e investigación" description="Registra testimonios y vincula las pistas de la campaña."
+      actions={tab === "rumors" && (director || authors.length > 0) && <button className="primary-action" type="button" onClick={() => setDraft({})}>
+        <CreateIcon size={17} aria-hidden="true" /> Anotar rumor</button>} />
     <div className="row">
       <button type="button" aria-pressed={tab === "rumors"} onClick={() => setTab("rumors")}>Rumores</button>
       <button type="button" aria-pressed={tab === "board"} onClick={() => setTab("board")}>Tablero</button>
     </div>
     {mutation.error && <p role="alert">{mutation.error}</p>}
     {tab === "board" ? <Board data={data} userId={userId} director={director} mutation={mutation} /> : <>
-      <div className="chronicle-actions">
+      <dl className="stat-grid">
+        <StatCard label="Total visible" value={data.rumors.length} />
+        {Object.entries(statuses).map(([id,label]) => <StatCard key={id} label={label} tone={tones[id]}
+          value={data.rumors.filter((row) => row.status === id).length} />)}
+      </dl>
+      <FilterBar>
+        <SearchBar label="Buscar rumores" value={search} onChange={setSearch} />
         <SelectRow label="Estado" rows={Object.entries(statuses).map(([id,name]) => ({ id,name }))} value={status} onChange={setStatus} empty="Todos" />
-        {(director || authors.length > 0) && <button type="button" onClick={() => setDraft({})}><CreateIcon size={17} aria-hidden="true" /> Anotar rumor</button>}
-      </div>
-      {draft && <RumorForm key={draft.id ?? "new"} draft={draft} director={director} authors={authors} places={data.entities.place}
-        busy={mutation.busy} close={() => setDraft(null)} save={async (fields) => {
-          if (await mutation.run(() => campaignChronicle.save("campaign_rumors",fields,draft.id))) setDraft(null);
-        }} />}
-      <ul className="chronicle-list">{data.rumors.filter((row) => !status || row.status === status).map((row) => <li className="chronicle-panel" key={row.id}>
+      </FilterBar>
+      {draft && <SideDialog title={draft.id ? "Editar rumor" : "Anotar rumor"} guardChanges close={() => setDraft(null)}>
+        <RumorForm key={draft.id ?? "new"} draft={draft} director={director} authors={authors} places={data.entities.place}
+          busy={mutation.busy} close={() => setDraft(null)} save={async (fields) => {
+            if (await mutation.run(() => campaignChronicle.save("campaign_rumors",fields,draft.id))) setDraft(null);
+          }} />
+        {mutation.error && <p role="alert">{mutation.error}</p>}
+      </SideDialog>}
+      {visible.length === 0 && <EmptyState>No hay rumores que coincidan con la búsqueda.</EmptyState>}
+      <EntityGrid className="rumor-grid">{visible.map((row) => <EntityCard key={row.id}>
+        <div className="card-meta">
+          <StatusBadge tone={tones[row.status]}>{statuses[row.status]}</StatusBadge>
+          <StatusBadge tone={row.shared ? "info" : "neutral"}>{row.shared ? "Compartido" : "Privado"}</StatusBadge>
+        </div>
         <h3>{row.title}</h3>
-        <p>{[statuses[row.status],row.heard_on,row.author_character_name ?? row.author_account_name,row.origin,
+        <p className="card-meta">{[row.heard_on,row.author_character_name ?? row.author_account_name,row.origin,
           data.entities.place.find(({ id }) => id === row.place_id)?.title].filter(Boolean).join(" · ")}</p>
-        <p className="chronicle-pre">{row.body}</p>
-        {(director || row.author_user_id === userId) && <button type="button" onClick={() => setDraft(row)}>Editar rumor</button>}
-        {director && <>
-          <SelectRow label="Validación" rows={Object.entries(statuses).map(([id,name]) => ({ id,name }))} value={row.status}
-            onChange={(value) => mutation.run(() => campaignChronicle.save("campaign_rumors",{ status: value },row.id))} />
-          <VisibilityEditor kind="campaign_rumors" id={row.id} characters={characters} />
-        </>}
-      </li>)}</ul>
+        {row.body.length > 190 ? <details className="rumor-reading"><summary>{row.body.slice(0, 185)}… <strong>Leer completo</strong></summary>
+          <p className="chronicle-pre">{row.body}</p></details> : <p className="chronicle-pre">{row.body}</p>}
+        <div className="card-actions">
+          {(director || row.author_user_id === userId) && <button type="button" onClick={() => setDraft(row)}>Editar rumor</button>}
+          {(director || row.author_user_id === userId) && <button type="button" disabled={mutation.busy}
+            onClick={() => mutation.run(() => campaignChronicle.save("campaign_rumors",{ shared: !row.shared },row.id))}>
+            {row.shared ? "Dejar de compartir" : "Compartir rumor"}</button>}
+        </div>
+        {director && <SelectRow label="Validación" rows={Object.entries(statuses).map(([id,name]) => ({ id,name }))} value={row.status}
+          onChange={(value) => mutation.run(() => campaignChronicle.save("campaign_rumors",{ status: value },row.id))} />}
+        <VisibilityEditor kind="campaign_rumors" id={row.id} characters={director ? characters : null} />
+      </EntityCard>)}</EntityGrid>
     </>}
   </section>;
 }

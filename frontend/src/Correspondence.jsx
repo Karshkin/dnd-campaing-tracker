@@ -1,3 +1,4 @@
+import { EmptyState, RecordBrowser, SectionHeading } from "./DesignSystem";
 import { SideDialog } from "./CampaignShell";
 import { useCreateAction } from "./ActionDialog";
 import { Plus as CreateIcon } from "lucide-react";
@@ -150,10 +151,10 @@ export function Correspondence({ director, authors, characters, userId }) {
   const mutation = useCampaignMutation(refresh);
   if (error) return <p role="alert">{error}</p>;
   if (!data) return <p role="status">Cargando correspondencia…</p>;
-  const current = data.documents.find(({ id }) => id === selected);
+  const current = data.documents.find(({ id }) => id === selected) ?? data.documents.at(-1);
   const editable = current && (director || current.author_user_id === userId);
   const filtered = data.documents.filter(({ id }) => !unreadOnly || !data.receipts.has(id)).slice().reverse();
-  return <section className="card chronicle-flow"><h2>Correspondencia</h2>
+  return <section className="chronicle-flow"><SectionHeading title="Correspondencia" description="Lee documentos y administra sus destinatarios." />
     <div className="chronicle-actions">
       {(director || authors.length > 0) && <button type="button" onClick={() => setEditing({})}><CreateIcon size={17} aria-hidden="true" /> Redactar documento</button>}
       <label><input type="checkbox" checked={unreadOnly} onChange={(event) => setUnreadOnly(event.target.checked)} /> Solo sin leer</label>
@@ -170,11 +171,14 @@ export function Correspondence({ director, authors, characters, userId }) {
       }} />
     {mutation.error && <p role="alert">{mutation.error}</p>}
     </SideDialog>}
-    <ul className="chronicle-list">{filtered.map((row) => <li key={row.id}>
-      <button type="button" aria-pressed={row.id === selected} onClick={() => setSelected(row.id)}>{row.title}</button>
-      {" · "}{types[row.kind]}{!data.receipts.has(row.id) && " · Sin leer"}
-    </li>)}</ul>
-    {!filtered.length && <p>No hay documentos visibles en la bandeja.</p>}
+    <RecordBrowser>
+    <div>{!filtered.length ? <EmptyState>No hay documentos visibles en la bandeja.</EmptyState> :
+      <ul className="record-index" aria-label="Bandeja de documentos">{filtered.map((row) => <li key={row.id}>
+        <button type="button" aria-label={row.title} aria-pressed={row.id === current?.id} onClick={() => setSelected(row.id)}>
+          <strong>{row.title}</strong>
+          <span>{types[row.kind]}{!data.receipts.has(row.id) && " · Sin leer"}</span>
+        </button>
+      </li>)}</ul>}</div>
     {current && <article className="chronicle-panel">
       <h3>{current.title}</h3>
       <p>{[current.author_character_name,current.author_account_name].filter(Boolean).join(" · ")}
@@ -192,5 +196,6 @@ export function Correspondence({ director, authors, characters, userId }) {
       <DocumentLinks key={`links:${current.id}`} document={current} editable={editable} />
       <Attachments key={current.id} entry={current} editable={editable} />
     </article>}
+    </RecordBrowser>
   </section>;
 }

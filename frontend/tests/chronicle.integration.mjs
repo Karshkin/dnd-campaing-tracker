@@ -542,7 +542,7 @@ try {
   assert.equal(await routePanel.getByRole("button", { name: "Ruta del faro revisada", exact: true }).count(), 0);
   await insert(director, "campaign_map_routes", { ...path, name: "Camino público", waypoints: [places[0].id,cityPoint.id] });
   await page.locator('summary[aria-label="Buscar en la campaña"]').click();
-  await page.getByRole("searchbox").fill("Vigía");
+  await page.getByRole("searchbox", { name: "Buscar en la campaña" }).fill("Vigía");
   await page.getByRole("button", { name: /Vigía/ }).click();
   await page.locator(`#npc_id-${npc.id}`).waitFor();
   await page.getByRole("button", { name: "Crónica de aventuras", exact: true }).click();

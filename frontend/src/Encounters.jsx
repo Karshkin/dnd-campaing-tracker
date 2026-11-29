@@ -1,3 +1,4 @@
+import { EmptyState, FilterBar, SearchBar, StatCard, StatusBadge, matchesSearch } from "./DesignSystem";
 import { ActionDialog } from "./ActionDialog";
 import { CurrencyAmount } from "./InventoryIcons";
 import { useCallback, useState } from "react";
@@ -148,7 +149,7 @@ function Encounter({ row, director, characters, creatures, npcs, groups, onChang
     <header className="encounter-status row">
       <div>
         <h3>{row.title}</h3>
-        <p>{phases[row.phase]}{row.round > 0 && ` · Ronda ${row.round}`}
+        <p><StatusBadge tone={row.phase === "running" ? "warning" : row.phase === "completed" ? "positive" : "info"}>{phases[row.phase]}</StatusBadge>{row.round > 0 && ` · Ronda ${row.round}`}
           {currentTurn && ` · Turno de ${currentTurn.name}`}</p>
       </div>
       {director && row.phase === "running" && <button type="button" className="primary-action"
@@ -157,12 +158,17 @@ function Encounter({ row, director, characters, creatures, npcs, groups, onChang
     {mutation.error && <p role="alert">{mutation.error}</p>}
     {!director && <ol>{turns.map((turn) => <li key={turn.id}>{turn.current && "Turno · "}{turn.name} · {turn.initiative}</li>)}</ol>}
     {row.phase === "completed" && <p>{row.experience} PX · {row.rewards}</p>}
-    {director && <>
+    {director && <div className="combat-workspace">
+      <div className="chronicle-flow">
       {row.phase !== "completed" && <ActionDialog label="Añadir combatientes">
         <CombatantEditor encounter={row} characters={characters} creatures={creatures} npcs={npcs} busy={mutation.busy}
           onSave={(draft) => mutation.run(() => value(supabase.from("encounter_combatants").insert(draft)))} />
       </ActionDialog>}
-      <p>{players.length} participantes{players.length > 0 && ` · niveles ${players.map(({ level }) => level).join(", ")}`} · {xp} PX de enemigos</p>
+      <dl className="stat-grid">
+        <StatCard label="Participantes" value={players.length} />
+        <StatCard label="PX de enemigos" value={xp} />
+      </dl>
+      {players.length > 0 && <p>Niveles {players.map(({ level }) => level).join(", ")}</p>}
       {players.length > 0 && <div className="chronicle-panel">
         <h4>Dificultad estimada · {difficulty}</h4>
         <p>Presupuesto D&amp;D 2024 · Baja {low} PX · Moderada {moderate} PX · Alta {high} PX</p>
@@ -181,8 +187,9 @@ function Encounter({ row, director, characters, creatures, npcs, groups, onChang
         </details>
       </>}
       <VisibilityEditor kind="encounters" id={row.id} characters={characters} />
+      </div>
       <Combatants rows={units} active={active} complete={row.phase === "completed"} creatures={creatures} mutation={mutation} />
-    </>}
+    </div>}
   </section>;
 }
 
@@ -205,11 +212,13 @@ export function Encounters({ director, characters, creatures, npcs }) {
   const { data, error, refresh } = useCampaignQuery(load);
   const mutation = useCampaignMutation(refresh);
   const [selection, setSelection] = useState("");
+  const [search, setSearch] = useState("");
   if (error) return <p role="alert">{error}</p>;
   if (!data) return <p role="status">Cargando encuentros…</p>;
-  const row = data.encounters.find(({ id }) => id === selection) ?? data.encounters[0];
+  const visible = data.encounters.filter((entry) => matchesSearch(search, entry.title, phases[entry.phase]));
+  const row = visible.find(({ id }) => id === selection) ?? visible[0];
   return <article className="chronicle-flow encounter-page">
-    <PageHeader title="Encuentros" />
+    <PageHeader title="Encuentros" description="Prepara combatientes, consulta el presupuesto y controla la iniciativa." />
     {mutation.error && <p role="alert">{mutation.error}</p>}
     {director && <ActionDialog action="encounter" label="Nuevo encuentro">
       {(close) => <>
@@ -224,10 +233,13 @@ export function Encounters({ director, characters, creatures, npcs }) {
         {mutation.error && <p role="alert">{mutation.error}</p>}
       </>}
     </ActionDialog>}
+    <FilterBar>
+      <SearchBar label="Buscar encuentros" value={search} onChange={setSearch} />
+      {row && <SelectRow label="Encuentro" rows={visible} value={row.id} onChange={setSelection} />}
+    </FilterBar>
     {row ? <>
-      <SelectRow label="Encuentro" rows={data.encounters} value={row.id} onChange={setSelection} />
       <Encounter key={row.id} row={row} director={director} characters={characters} creatures={creatures}
         npcs={npcs} groups={data.groups} onChange={refresh} />
-    </> : <p>No hay encuentros visibles.</p>}
+    </> : <EmptyState>No hay encuentros visibles.</EmptyState>}
   </article>;
 }

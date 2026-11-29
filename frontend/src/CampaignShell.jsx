@@ -11,9 +11,13 @@ export function PageHeader({ title, description, actions }) {
 
 export function AppShell({ theme, accent, header, sidebar, page, children }) {
   return <div className="campaign-theme app-shell" data-theme={theme} style={{ "--campaign-accent": accent }}>
+    <a className="app-skip-link" href="#campaign-content" onClick={(event) => {
+      event.preventDefault();
+      document.getElementById("campaign-content")?.focus();
+    }}>Saltar al contenido</a>
     {header}
     {sidebar}
-    <main className="app-main" data-page={page}>{children}</main>
+    <main id="campaign-content" tabIndex={-1} className="app-main" data-page={page}>{children}</main>
   </div>;
 }
 
@@ -50,7 +54,14 @@ function CampaignSearch({ entries }) {
 
 export function AppHeader({ campaign, emblem, cover, selector, user, entries, notices, preferences, logout, authActions, createActions = [], onCreate }) {
   const { t } = useTranslation();
-  return <header className="app-header" style={{ "--identity-accent": campaign?.accent }}>
+  return <header className="app-header" onKeyDown={(event) => {
+    if (event.key !== "Escape") return;
+    const popover = event.target.closest("details.header-popover");
+    if (popover?.open) {
+      popover.open = false;
+      popover.querySelector("summary")?.focus();
+    }
+  }} style={{ "--identity-accent": campaign?.accent }}>
     {cover && <img className="app-identity-cover" src={cover} alt="" />}
     <div className="app-identity">
       {campaign ? <img src={emblem || `${import.meta.env.BASE_URL}d20.png`} alt="" width="48" height="48" /> : <BookOpen size={23} aria-hidden="true" />}

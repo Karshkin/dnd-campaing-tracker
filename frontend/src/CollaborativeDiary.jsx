@@ -1,3 +1,4 @@
+import { EmptyState } from "./DesignSystem";
 import { SideDialog } from "./CampaignShell";
 import { useCreateAction } from "./ActionDialog";
 import { Plus as CreateIcon } from "lucide-react";
@@ -64,7 +65,8 @@ export function CollaborativeDiary({ entries, search, sessions, authors, directo
       }} />
     {mutation.error && <p role="alert">{mutation.error}</p>}
     </SideDialog>}
-    <ul className="chronicle-list">{filtered.map((row) => {
+    {filtered.length === 0 && <EmptyState>No hay entradas que coincidan.</EmptyState>}
+    <ul className="chronicle-list entity-grid">{filtered.map((row) => {
       const editable = director || row.author_user_id === userId;
       return <li key={row.id} id={`diary-entry-${row.id}`} className="chronicle-panel chronicle-reading">
         <h3>{row.title}</h3>
