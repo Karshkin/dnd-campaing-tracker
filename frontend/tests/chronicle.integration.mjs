@@ -430,11 +430,20 @@ try {
   for (const [kind, [center, edge]] of Object.entries(colors)) {
     const pin = page.locator(`[data-marker-category="${kind}"]`).first();
     await pin.waitFor();
+    const { width, height } = await pin.boundingBox();
+    assert.equal(width, 16);
+    assert.equal(height, width);
     const paint = await pin.evaluate((node) => getComputedStyle(node).backgroundImage);
     assert.equal(paint,`radial-gradient(circle, ${center} 0%, ${edge} 100%)`);
     assert.equal(paint,await legend.locator(`[data-swatch-category="${kind}"]`)
       .evaluate((node) => getComputedStyle(node).backgroundImage));
   }
+  const zoomedPin = page.locator('[data-marker-category="location"]').first();
+  await page.getByRole("button", { name: "Acercar", exact: true }).click();
+  const zoomedBounds = await zoomedPin.boundingBox();
+  assert.equal(zoomedBounds.width, 16);
+  assert.equal(zoomedBounds.height, 16);
+  await page.getByRole("button", { name: "Alejar", exact: true }).click();
   const locationFilter = legend.getByRole("checkbox",{ name: "Localizaciones", exact: true });
   await locationFilter.uncheck();
   assert.equal(await page.locator('[data-marker-category="location"]').count(),0);
