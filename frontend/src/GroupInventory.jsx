@@ -1,3 +1,4 @@
+import { EmptyState, SectionHeading } from "./DesignSystem";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActionDialog } from "./ActionDialog";
@@ -224,7 +225,7 @@ export function GroupInventory({ userId, characters, director, revision }) {
   }
   return (
     <section className="character-sheet-panel group-inventory">
-      <h3>{t("groupInventory.title")}</h3>
+      <SectionHeading title={t("groupInventory.title")} description="Monedas, objetos y movimientos compartidos." actions={
       <ActionDialog label={t("groupInventory.create")}>
         <form className="form" onSubmit={(event) => {
           event.preventDefault();
@@ -240,14 +241,14 @@ export function GroupInventory({ userId, characters, director, revision }) {
           </label>
           <button type="submit" disabled={busy || !name.trim()}>{t("groupInventory.create")}</button>
         </form>
-      </ActionDialog>
+      </ActionDialog>} />
       {error && <p className="error" role="alert">{error}</p>}
       {!groups && !error && <p role="status">{t("common.loading")}</p>}
       {!selectedGroup && groups?.some((group) => group.archived_at) && <button type="button" aria-pressed={showArchived}
         onClick={() => { setShowArchived(!showArchived); setSelection(null); }}>
         {showArchived ? "Ver grupos activos" : "Ver grupos archivados"}
       </button>}
-      {visibleGroups?.length === 0 && <p>{t("groupInventory.noGroups")}</p>}
+      {visibleGroups?.length === 0 && <EmptyState>{t("groupInventory.noGroups")}</EmptyState>}
       {selectedGroup && (
         <>
           <div className="group-inventory-actions">

@@ -1,3 +1,4 @@
+import { FilterBar, SearchBar, StatusBadge, matchesSearch } from "./DesignSystem";
 import { SideDialog } from "./CampaignShell";
 import { useCreateAction } from "./ActionDialog";
 import { Plus as CreateIcon } from "lucide-react";
@@ -75,6 +76,7 @@ function QuestEditor({ entry, authors, director, sessions, choices, mutation, on
 
 export function CollaborativeQuests({ data, director, authors, characters, entities, userId, mutation, sessionState }) {
   const [status, setStatus] = useState("");
+  const [search, setSearch] = useState("");
   const [editing, setEditing] = useState(null);
   useCreateAction("quest", director || authors.length > 0, () => setEditing({}));
   const choices = {
@@ -83,27 +85,33 @@ export function CollaborativeQuests({ data, director, authors, characters, entit
   };
   const visibleGroups = Object.entries(groups).filter(([id]) => !status || status === id);
   return <section className="chronicle-flow">
-    <div className="chronicle-actions">
+    <FilterBar>
+      <SearchBar label="Buscar misiones" value={search} onChange={setSearch} />
       <SelectRow label="Estado oficial" rows={toRows(states)} value={status} onChange={setStatus} empty="Todos" />
       {(director || authors.length > 0) && <button type="button" onClick={() => setEditing({})}><CreateIcon size={17} aria-hidden="true" /> Nueva misión</button>}
-    </div>
+    </FilterBar>
     {editing && <SideDialog title={editing.id ? "Editar" : "Nueva misión"} guardChanges close={() => setEditing(null)}>
       <QuestEditor key={editing.id ?? "new"} entry={editing} authors={authors} director={director}
       choices={choices} sessions={data.sessions} mutation={mutation} onDone={() => setEditing(null)} />
     {mutation.error && <p role="alert">{mutation.error}</p>}
     </SideDialog>}
     <div className="quest-groups">{visibleGroups.map(([id, label]) => {
-      const quests = data.quests.filter((row) => row.status === id);
+      const quests = data.quests.filter((row) => row.status === id && matchesSearch(search, row.title, row.description));
       return <section key={id} className="quest-group" aria-labelledby={`quest-group-${id}`}>
         <h3 id={`quest-group-${id}`}>{label} <span>{quests.length}</span></h3>
         {quests.length === 0 && <p>No hay misiones en este estado.</p>}
-        <ul className="chronicle-list">{quests.map((row) => {
+        <ul className="chronicle-list entity-grid">{quests.map((row) => {
           const editable = director || row.author_user_id === userId;
           return <li key={row.id} className="chronicle-panel">
             <h4>{row.title}</h4>
             <p>{[row.author_character_name, row.author_account_name].filter(Boolean).join(" · ") || "Misión anterior"}
               {" · "}{visibilityLabels[row.visibility]}{" · "}{priorities[row.priority]}</p>
-            <p>Estado oficial: {states[row.status]} · Propuesta: {states[row.proposed_status]}</p>
+            <div className="card-meta"><StatusBadge tone={row.status === "active" ? "info" : "neutral"}>{states[row.status]}</StatusBadge>
+              {row.proposed_status !== row.status && <span>Propuesta: {states[row.proposed_status]}</span>}</div>
+            {row.objectives.length > 0 && <p className="quest-progress">
+              <progress aria-label={`Progreso de ${row.title}`} max={row.objectives.length} value={row.objectives.filter(({ done }) => done).length} />
+              {row.objectives.filter(({ done }) => done).length} de {row.objectives.length} objetivos
+            </p>}
             <p className="chronicle-pre">{row.description}</p>
             {row.rewards && <p>Recompensas: {row.rewards}</p>}
             {row.session_id && <button type="button" onClick={() => sessionState(row.session_id)}>

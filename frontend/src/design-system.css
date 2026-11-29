@@ -1,0 +1,158 @@
+.campaign-theme {
+  --ui-space: clamp(.65rem, 1.5vw, 1rem);
+  --ui-radius: .55rem;
+  --ui-shadow: 0 2px 3px #29252012;
+  --ui-positive: #285b44;
+  --ui-warning: #795013;
+  --ui-negative: #852736;
+  --ui-info: #385781;
+}
+.campaign-theme[data-theme="parchment"] {
+  --paper: #f6f2e8;
+  --surface: #fffcf5;
+  --text: #292520;
+  --bronze: #b09255;
+  --accent-strong: #651b24;
+}
+.campaign-theme[data-theme="dark"], .campaign-theme[data-theme="arcane"] {
+  --ui-positive: #99d9b6;
+  --ui-warning: #ebc480;
+  --ui-negative: #f5a8b2;
+  --ui-info: #abcaff;
+}
+.app-header { background-color: #651b24; }
+:where(.app-main, .side-dialog) :is(button, select, input:not([type="checkbox"]):not([type="radio"])) { min-height: 2.4rem; }
+.app-main :is(button, a, input, select, textarea, summary):focus-visible,
+.side-dialog :is(button, a, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.app-main :is(h1,h2,h3,h4,p,dd,td,summary) { overflow-wrap: anywhere; }
+.app-main .page-heading { margin-block-end: var(--ui-space); }
+.app-main .page-heading p, .section-heading p { margin: .2rem 0 0; color: var(--muted); }
+.section-heading, .section-actions, .filter-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ui-space);
+}
+.section-heading { justify-content: space-between; }
+.section-heading h2 { margin: 0; }
+.section-actions { gap: .45rem; }
+.filter-bar { align-items: end; padding-block: .3rem; }
+.filter-bar > label { display: grid; gap: .25rem; min-width: 0; }
+.entity-search { flex: 0 1 22rem; }
+.entity-search > span:last-child { display: flex; position: relative; align-items: center; }
+.entity-search svg { position: absolute; inset-inline-start: .65rem; pointer-events: none; }
+.entity-search input { padding-inline-start: 2rem; width: 100%; min-width: 0; }
+.entity-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--ui-space);
+  align-items: start;
+  list-style: none;
+  padding: 0;
+  margin: var(--ui-space) 0;
+}
+.app-main .entity-card, .app-main .entity-grid > li {
+  min-width: 0;
+  padding: var(--ui-space);
+  border: 1px solid var(--line);
+  border-radius: var(--ui-radius);
+  background: var(--surface);
+  box-shadow: var(--ui-shadow);
+  margin: 0;
+}
+.entity-card h3 { font-size: 1.05rem; margin: 0 0 .3rem; }
+.entity-card p { margin: .35rem 0; }
+.card-meta { display: flex; flex-wrap: wrap; gap: .25rem .5rem; color: var(--muted); font-size: .85rem; }
+.card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin-block-start: .55rem; }
+.status-badge { display: inline-flex; width: fit-content; align-items: center; border: 1px solid currentColor; border-radius: 999px; padding: .08rem .55rem; color: var(--muted); font-size: .8rem; font-weight: 700; }
+[data-tone="positive"] { color: var(--ui-positive); }
+[data-tone="warning"] { color: var(--ui-warning); }
+[data-tone="negative"] { color: var(--ui-negative); }
+[data-tone="info"] { color: var(--ui-info); }
+.stat-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,8rem),1fr)); gap: .55rem; margin: 0; }
+.stat-card { border: 1px solid var(--line); border-radius: var(--ui-radius); background: var(--surface); padding: .55rem .7rem; min-width: 0; }
+.stat-card dt { font-size: .8rem; }
+.stat-card dd { font-size: 1.3rem; font-weight: 700; margin: 0; }
+.view-state { display: flex; align-items: center; gap: .75rem; background: var(--surface-muted); border: 1px dashed var(--line); border-radius: var(--ui-radius); padding: var(--ui-space); }
+.view-state svg { flex: none; }
+.record-menu { margin: 0; }
+.record-menu > summary { cursor: pointer; display: flex; align-items: center; gap: .35rem; width: fit-content; }
+.record-menu-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; padding-block: .5rem; }
+.record-browser { display: grid; gap: var(--ui-space); grid-template-columns: minmax(13rem, 1fr) minmax(0, 3fr); align-items: start; }
+.record-browser > * { min-width: 0; }
+.record-index { color: var(--text); margin: 0; list-style: none; padding: 0; display: grid; gap: .4rem; }
+.record-index button { text-align: start; display: grid; gap: .2rem; width: 100%; }
+.record-index button:not([aria-pressed="true"]) { background: var(--surface); color: var(--text); }
+.record-index button span { font-size: .82rem; }
+.data-table { max-width: 100%; overflow-x: auto; }
+.data-table table { width: 100%; min-width: 42rem; border-collapse: collapse; text-align: start; }
+.data-table :is(td,th) { padding: .45rem; border-bottom: 1px solid var(--line); text-align: start; }
+.data-table th { color: var(--text); background: var(--surface-muted); }
+.data-table select { width: auto; min-width: 5.5rem; }
+.admin-tabs, .dashboard-shortcuts { display: flex; flex-wrap: wrap; gap: .5rem; }
+.app-main .directory-controls { margin-block: var(--ui-space); }
+.app-main .directory-grid > li { display: grid; grid-template-columns: auto minmax(0,1fr); gap: .65rem; align-items: start; }
+.directory-grid .campaign-entry-content { min-width: 0; }
+.directory-grid .campaign-entry-content h2 { font-size: 1.12rem; margin: 0; }
+.directory-grid .entity-detail { margin-top: .5rem; }
+.directory-grid .entity-detail summary { font-weight: 700; }
+.app-main .organization-grid { grid-template-columns: repeat(3,minmax(0,1fr)); margin-block: var(--ui-space); }
+.app-main .organization-tile { display: flex; align-items: flex-start; padding: .65rem; gap: .5rem; background: var(--surface); }
+.app-main .organization-emblem { width: 3.25rem; height: 3.25rem; flex: none; background: var(--surface-muted); }
+.app-main .organization-emblem svg { width: 1.45rem; height: 1.45rem; }
+.app-main .organization-emblem-image { width: 100%; height: 100%; object-fit: contain; }
+.app-main .organization-open { text-align: start; }
+.app-main .character-roster-item { align-items: start; gap: .55rem; }
+.app-main .character-roster-item > .row { grid-column: 1 / -1; }
+.app-main .character-roster-item .character-roster-summary { min-width: 0; overflow-wrap: anywhere; }
+.app-main .auth-layout { max-width: 32rem; margin-inline: auto; }
+.app-main .auth-layout .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ui-radius); padding: clamp(1rem, 4vw, 2rem); box-shadow: var(--ui-shadow); }
+.app-main .auth-layout button { justify-self: start; }
+.app-main .group-inventory > button, .app-main .personal-inventory > button { justify-self: start; }
+.app-main .atlas-places { max-height: min(70vh, 39rem); overflow: auto; }
+.app-main .atlas-places .entity-search { margin-bottom: .6rem; }
+.app-main .combat-workspace { display: grid; grid-template-columns: minmax(0,2fr) minmax(0,1fr); gap: var(--ui-space); align-items: start; }
+.app-main .combat-workspace > * { min-width: 0; }
+@media (max-width: 1100px) {
+  .entity-grid, .app-main .organization-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (max-width: 768px) {
+  .entity-grid, .app-main .organization-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .record-browser, .app-main .combat-workspace { grid-template-columns: minmax(0,1fr); }
+  .record-index { grid-template-columns: repeat(auto-fit,minmax(min(100%,11rem),1fr)); }
+  .app-main .atlas-places { max-height: 20rem; }
+}
+@media (max-width: 540px) {
+  .entity-grid, .app-main .organization-grid { grid-template-columns: minmax(0,1fr); }
+  .filter-bar > :is(label,.entity-search) { flex: 1 1 100%; }
+  .filter-bar > button { width: auto; }
+}
+.app-main .entity-grid.chronicle-list { padding: 0; margin-block: .5rem; }
+.app-main .entity-grid .chronicle-panel { min-width: 0; }
+.app-main .combat-workspace { grid-template-columns: minmax(0, 2fr) minmax(17rem, 3fr); }
+.app-main .encounter-roster { display: grid; gap: .55rem; }
+.app-main .quest-progress { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.quest-progress progress { max-width: 100%; accent-color: var(--accent); }
+.app-main .rumor-grid h3 { margin-block: .45rem .3rem; }
+.rumor-reading summary { cursor: pointer; color: var(--text); }
+.rumor-reading[open] summary { color: var(--muted); }
+.app-main .character-roster, .app-main .character-companion-grid { padding: 0; }
+.app-main .inventory-resources > .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ui-radius); padding: var(--ui-space); }
+.app-main .statblock-list .creature-statistics { grid-template-columns: repeat(auto-fit,minmax(min(100%,4rem),1fr)); }
+.app-main .atlas-places .filter-bar { padding-block: .25rem; }
+.app-main .atlas-places .entity-search { margin: 0; }
+.app-main .record-browser .chronicle-reading { margin: 0; }
+.app-main .auth-layout + .auth-layout { margin-top: var(--ui-space); }
+@media (max-width: 900px) {
+  .app-main .combat-workspace { grid-template-columns: minmax(0,1fr); }
+}
+.app-skip-link { position: fixed; inset-inline-start: .75rem; inset-block-start: .65rem; transform: translateY(-250%); z-index: 100; padding: .6rem .85rem; background: var(--surface); color: var(--text); border: 1px solid var(--line); }
+.app-skip-link:focus { transform: none; }
+.campaign-invitations, .inventory-wallet-panel { border: 1px solid var(--line); border-radius: var(--ui-radius); padding: var(--ui-space); margin-block: var(--ui-space); background: var(--surface); }
+.app-main .inventory-wallet-panel .card-actions { margin-block-start: .75rem; }
+.app-main .entity-card .record-menu { justify-self: start; }
+.app-main :is(.chronicle-flow, .encounter-page, .group-inventory, .treasury-panel) > button { justify-self: start; }
+.app-main .record-index button { width: 100%; }

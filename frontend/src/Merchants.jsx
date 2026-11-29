@@ -1,3 +1,4 @@
+import { SectionHeading } from "./DesignSystem";
 import { SideDialog } from "./CampaignShell";
 import { useCreateAction } from "./ActionDialog";
 import { Plus as CreateIcon } from "lucide-react";
@@ -157,7 +158,7 @@ export function Merchants({ director, traders, characters, npcs, factions }) {
   if (error) return <p role="alert">{error}</p>;
   if (!data) return <p role="status">Cargando comercios…</p>;
   return <section className="chronicle-flow">
-    <h2>Tiendas y comerciantes</h2>
+    <SectionHeading title="Tiendas y comerciantes" description="Consulta el catálogo y las operaciones disponibles." />
     {mutation.error && <p role="alert">{mutation.error}</p>}
     <div className="chronicle-actions">
       <label>Tienda <select value={selected ?? ""} onChange={(event) => {
@@ -196,7 +197,7 @@ export function Merchants({ director, traders, characters, npcs, factions }) {
             setProductDraft(null);
           }
         }} />}
-      <ul className="chronicle-list">{data.products.filter(({ shop_id }) => shop_id === shop.id).map((product) => <li className="chronicle-panel" key={product.id}>
+      <ul className="chronicle-list entity-grid">{data.products.filter(({ shop_id }) => shop_id === shop.id).map((product) => <li className="chronicle-panel" key={product.id}>
         <h4>{product.name}</h4>
         {product.image ? <img className="merchant-product-image" src={product.image} alt={product.name} width={120} height={120}
           style={{ objectFit: "cover" }} /> : <ItemCategoryIcon name={product.name} />}

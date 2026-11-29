@@ -1,3 +1,4 @@
+import { EmptyState } from "./DesignSystem";
 import { useCallback, useRef, useState } from "react";
 import { ArrowLeftRight, Coins, ImageIcon, Pencil, Trash2 } from "lucide-react";
 import { ActionDialog } from "./ActionDialog";
@@ -55,8 +56,10 @@ export function CharacterInventory({ character, editable, groupAccess }) {
   const weightKnown = data.items.length > 0 && data.items.every(({ details }) => details?.weight != null);
   return <section className="chronicle-panel personal-inventory">
     <h3>{character.name} · Inventario personal</h3>
-    <h4>Monedero personal</h4>
-    <Wallet rows={data.wallet} />
+    <section className="inventory-wallet-panel">
+      <h4>Monedero personal</h4>
+      <Wallet rows={data.wallet} />
+      <div className="card-actions">
     {editable && <ActionDialog label="Ajustar monedas" icon={Coins} primary={false}>
       {(close) => <form className="form" onSubmit={async (event) => {
         event.preventDefault();
@@ -86,6 +89,8 @@ export function CharacterInventory({ character, editable, groupAccess }) {
           return saved;
         }} />}
     </ActionDialog>}
+      </div>
+    </section>
     <div className="inventory-list-heading row">
       <h4>Objetos personales</h4>
       {editable && <ActionDialog label="Añadir objeto">
@@ -93,9 +98,9 @@ export function CharacterInventory({ character, editable, groupAccess }) {
       </ActionDialog>}
     </div>
     {weightKnown && <p>Peso total · {data.items.reduce((sum,item) => sum + item.details.weight * item.quantity,0)} lb</p>}
-    {!data.items.length && <p>El inventario personal está vacío.</p>}
+    {!data.items.length && <EmptyState>El inventario personal está vacío.</EmptyState>}
     {mutation.error && <p role="alert">{mutation.error}</p>}
-    <ul className="treasure-grid">{data.items.map((item) => <li key={item.id}>
+    <ul className="treasure-grid entity-grid">{data.items.map((item) => <li key={item.id}>
       <ItemArtwork path={item.artwork_path} name={item.item_name} category={item.details?.category} />
       <div><strong>{item.item_name}</strong> × {item.quantity}
         {item.details ? <ItemDetails details={item.details} /> : item.description && <p>{item.description}</p>}

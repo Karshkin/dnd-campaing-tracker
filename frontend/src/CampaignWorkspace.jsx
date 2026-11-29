@@ -249,7 +249,6 @@ export function CampaignAppearance({ campaign, images, onSaved }) {
           </label>
           <small id="campaign-link-help">{t("campaigns.slugHelp")}</small>
         </div>
-        <CampaignInvitation slug={campaign.slug} />
         <label>{t("common.description")}
           <textarea value={draft.description} maxLength={2000} rows={3}
             onChange={(event) => setDraft({ ...draft, description: event.target.value })} />
@@ -282,6 +281,10 @@ export function CampaignAppearance({ campaign, images, onSaved }) {
         {error && <p role="alert" className="error">{error}</p>}
         {notice && <p role="status">{notice}</p>}
       </form>
+      <section className="campaign-invitations">
+        <h3>{t("campaigns.invitationSection", { defaultValue: "Invitaciones" })}</h3>
+        <CampaignInvitation slug={campaign.slug} />
+      </section>
     </article>
   );
 }
