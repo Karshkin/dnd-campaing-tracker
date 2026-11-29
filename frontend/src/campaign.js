@@ -491,6 +491,26 @@ export const campaignComments = {
   },
 };
 
+export const factionReputation = {
+  groups(faction, characterId = null) {
+    return pagedRows(supabase.rpc("group_reputation", { faction, target_character: characterId }).order("group_id"));
+  },
+  members(faction) {
+    return pagedRows(supabase.rpc("organization_character_members", { faction }).order("name").order("id"));
+  },
+  individual(column, id) {
+    return Promise.all([
+      pagedRows(supabase.from("character_reputation").select().eq(column, id)
+        .order("organization_id").order("character_id")),
+      pagedRows(supabase.from("character_reputation_history").select().eq(column, id)
+        .order("created_at", { ascending: false }).order("id")),
+    ]);
+  },
+  manage(action, payload) {
+    return value(supabase.rpc("manage_faction_reputation", { action, payload }));
+  },
+};
+
 export const campaignChronicle = {
   list(table, order, filters = {}) {
     let query = supabase.from(table).select("*");
@@ -505,10 +525,9 @@ export const campaignChronicle = {
   },
   factions(id) {
     return Promise.all([
-      pagedRows(supabase.from("faction_reputation").select().eq("organization_id", id).order("group_id")),
+      factionReputation.groups(id),
       pagedRows(supabase.from("faction_reputation_history").select().eq("organization_id", id)
         .order("created_at", { ascending: false }).order("id")),
-      groupInventory.groups(),
       campaignChronicle.list("chronicle_sessions", "played_on"),
     ]);
   },

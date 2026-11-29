@@ -434,3 +434,15 @@
 .campaign-identity-title { display: block; font: 700 clamp(1.1rem, 2.5vw, 1.85rem)/1.2 "Cinzel Decorative", var(--heading-font); overflow-wrap: anywhere; }
 .app-identity p { margin: .2rem 0 0; font-size: .85rem; line-height: 1.35; overflow-wrap: anywhere; white-space: pre-wrap; }
 .app-identity img { width: clamp(32px, 5vw, 48px); height: auto; flex: none; }
+
+.organization-member-list { display: grid; gap: .5rem; padding: 0; list-style: none; }
+.organization-member-list > li { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .65rem; border-top: 1px solid var(--line); padding-block: .6rem; }
+.organization-member-identity { display: flex; align-items: center; gap: .6rem; min-width: 0; }
+.organization-member-identity small { display: block; color: var(--muted); }
+.organization-member-link { text-align: left; padding: .1rem .2rem; color: var(--text); background: transparent; border: 0; font-weight: 700; text-decoration: underline; }
+.reputation-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: .5rem; }
+.reputation-summary > div { background: var(--surface-muted); border: 1px solid var(--line); border-radius: .25rem; padding: .55rem; }
+.reputation-summary dd { margin: .15rem 0 0; font-weight: 700; }
+.form label.reputation-check { display: flex; align-items: center; gap: .45rem; }
+.reputation-check input { width: auto; }
+.organization-member-identity img { width: 36px; height: 36px; object-fit: cover; border-radius: 50%; }

@@ -911,6 +911,160 @@ try {
   await invitedPage.reload();
   await invitedPage.getByRole("heading", { name: "Inicio de campaña", exact: true }).waitFor();
   assert.equal(ok(await admin.from("page_permissions").select("page_key").eq("user_id",invitedAccount.id)).length,6);
+  // Organization membership and reputation use the same scoped records as sheets and commerce.
+  const alliance = await insert(director, "organizations", { name: "Liga de la Brújula" });
+  const visitors = ok(await member.rpc("create_inventory_group", { group_name: "Compañía de la Brújula" }));
+  const envoy = await insert(director, "allies", { name: "Iria del Puerto", role: "Enviada", organization_id: alliance.id });
+  const hiddenEnvoy = await insert(director, "allies", { name: "Enlace secreto", organization_id: alliance.id });
+  const recruit = await insert(director, "allies", { name: "Recluta del muelle" });
+  ok(await visibility(director, "allies", hiddenEnvoy.id, "hidden"));
+  const manageFaction = (client, action, fields = {}) => client.rpc("manage_faction_reputation", {
+    action, payload: { organization_id: alliance.id, ...fields },
+  });
+  const addMember = { kind: "character", member_id: character.id };
+  assert.ok((await manageFaction(member,"member",addMember)).error);
+  assert.ok((await manageFaction(other,"member",addMember)).error);
+  ok(await manageFaction(director,"member",addMember));
+  ok(await manageFaction(director,"member",addMember));
+  const roster = (client) => client.rpc("organization_character_members",{ faction: alliance.id });
+  assert.deepEqual(ok(await roster(member)).map(({ id }) => id),[character.id]);
+  assert.deepEqual(ok(await roster(outside)),[]);
+  ok(await manageFaction(director,"member",{ ...addMember, remove: true }));
+  assert.deepEqual(ok(await roster(member)),[]);
+  ok(await manageFaction(director,"member",addMember));
+  ok(await manageFaction(director,"member",{ kind: "npc", member_id: envoy.id, role: "Capitana" }));
+  assert.equal(ok(await member.from("allies").select("role").eq("id",envoy.id).single()).role,"Capitana");
+  assert.deepEqual(ok(await member.from("allies").select("id").eq("organization_id",alliance.id)),[{ id: envoy.id }]);
+
+  const groupScores = async (client) => ok(await client.rpc("group_reputation",{ faction: alliance.id }).eq("group_id",visitors));
+  const individual = { character_id: character.id, score: 60, previous_score: 0, previous_shared: false, reason: "Salvó el puerto" };
+  assert.ok((await manageFaction(member,"individual",individual)).error);
+  assert.ok((await manageFaction(other,"individual",individual)).error);
+  assert.ok((await manageFaction(director,"individual",{...individual, score:101})).error);
+  assert.ok((await manageFaction(director,"individual",{...individual, reason:"  "})).error);
+  for (const result of await Promise.all([manageFaction(director,"individual",individual),manageFaction(director,"individual",individual)])) ok(result);
+  assert.equal(ok(await member.from("character_reputation").select("score").eq("organization_id",alliance.id).single()).score,60);
+  assert.equal(ok(await member.from("character_reputation_history").select("reason").eq("organization_id",alliance.id).single()).reason,individual.reason);
+  assert.deepEqual(ok(await onlooker.from("character_reputation").select().eq("organization_id",alliance.id)),[]);
+  assert.deepEqual(ok(await onlooker.from("character_reputation_history").select().eq("organization_id",alliance.id)),[]);
+  assert.deepEqual(await groupScores(outside),[]);
+
+  const baseChange = { group_id: visitors, previous_score: 0, score: 20, reason: "Pacto de escolta" };
+  for (const result of await Promise.all([manageFaction(director,"base",baseChange),manageFaction(director,"base",baseChange)])) ok(result);
+  assert.equal(ok(await member.from("faction_reputation_history").select("reason").eq("organization_id",alliance.id).single()).reason,baseChange.reason);
+  assert.ok((await manageFaction(director,"base",{ ...baseChange,score:40 })).error);
+
+  assert.equal((await groupScores(director))[0].effective_score,50);
+  const privateProjection = (await groupScores(member))[0];
+  assert.equal(privateProjection.effective_score,20);
+  assert.equal(privateProjection.average_score,null);
+  assert.equal(privateProjection.active_characters,null);
+  assert.equal(privateProjection.influence,null);
+
+  // Joining with a missing score adds one zero. Assigning a score does not require
+  // belonging to this organization, and leaving recalculates without writing the base.
+  ok(await onlooker.from("inventory_group_members").insert({ group_id: visitors }));
+  assert.equal((await groupScores(director))[0].effective_score,35);
+  assert.deepEqual(ok(await member.rpc("group_reputation",{ faction:alliance.id,target_character:otherCharacter.id })),[]);
+  assert.equal(ok(await director.rpc("group_reputation",{ faction:alliance.id,target_character:otherCharacter.id }))[0].group_id,visitors);
+  ok(await manageFaction(director,"individual",{ ...individual,character_id:otherCharacter.id,
+    score:-100,shared:true,reason:"Quebrantó el pacto" }));
+  assert.equal((await groupScores(director))[0].effective_score,10);
+  assert.equal((await groupScores(member))[0].effective_score,-5);
+  ok(await manageFaction(director,"individual",{ ...individual,previous_score:60,shared:true,reason:"Gesta conocida" }));
+  assert.equal((await groupScores(member))[0].effective_score,10);
+  ok(await manageFaction(director,"weight",{ weight:100 }));
+  assert.equal((await groupScores(member))[0].effective_score,0);
+  ok(await manageFaction(director,"base",{ ...baseChange,previous_score:20,score:-100 }));
+  assert.equal((await groupScores(member))[0].effective_score,-100);
+  ok(await manageFaction(director,"base",{ ...baseChange,previous_score:-100,score:100 }));
+  ok(await onlooker.from("inventory_group_members").delete().eq("group_id",visitors));
+  assert.equal((await groupScores(member))[0].effective_score,100);
+  ok(await member.from("inventory_group_members").delete().eq("group_id",visitors));
+  const emptyGroup = (await groupScores(director))[0];
+  assert.equal(emptyGroup.active_characters,0);
+  assert.equal(emptyGroup.average_score,0);
+  assert.equal(emptyGroup.effective_score,100);
+  ok(await member.from("inventory_group_members").insert({ group_id:visitors }));
+  ok(await manageFaction(director,"base",{ ...baseChange,previous_score:100,score:20 }));
+  ok(await manageFaction(director,"weight",{ weight:50 }));
+  ok(await visibility(director, "organizations", alliance.id, "hidden"));
+  assert.deepEqual(await groupScores(member),[]);
+  assert.deepEqual(ok(await roster(member)),[]);
+  assert.deepEqual(ok(await member.from("character_reputation").select().eq("organization_id",alliance.id)),[]);
+  ok(await visibility(director, "organizations", alliance.id, "discovered"));
+
+  // An existing consumer uses the same shared score as the player-facing panel.
+  ok(await director.from("campaign_shops").update({ faction_id:alliance.id,reputation_minimum:45,discount:50 }).eq("id",shop.id));
+  const navigatorProduct = await insert(director,"shop_products",{ shop_id:shop.id,name:"Brújula",price:2,stock:1 });
+  const compassPurchase = { ...order,request_id:randomUUID(),target:navigatorProduct.id,ceiling:1 };
+  ok(await manageFaction(director,"individual",{ ...individual,previous_score:60,previous_shared:true,reason:"Reservado" }));
+  assert.ok((await trade(member,compassPurchase)).error);
+  ok(await manageFaction(director,"individual",{ ...individual,previous_score:60,shared:true,reason:"Anuncio del puerto" }));
+  ok(await trade(member,compassPurchase));
+
+  const reputationUrl = new URL(base);
+  reputationUrl.hash = "/organizations";
+  async function openAlliance(inPage) {
+    await inPage.goto(reputationUrl.href);
+    await inPage.reload();
+    await inPage.getByRole("button",{ name:alliance.name,exact:true }).click();
+    const panel = inPage.locator(".organization-profile");
+    await panel.getByRole("heading",{ name:"Reputación individual",exact:true }).waitFor();
+    return panel;
+  }
+  const directorPage = await browser.newPage({ locale:"es-ES", viewport:{ width:1440,height:1050 } });
+  await directorPage.goto(reputationUrl.href);
+  await directorPage.getByPlaceholder("Correo",{ exact:false }).fill(dm.email);
+  await directorPage.locator('input[type="password"]').fill(password);
+  await directorPage.locator('button[type="submit"]').click();
+  await directorPage.getByRole("button",{ name:alliance.name,exact:true }).click();
+  const directorOrg = directorPage.locator(".organization-profile");
+  await directorOrg.getByText("3 en total · 1 PJ · 2 PNJ").waitFor();
+  await directorOrg.getByRole("button",{ name:"Añadir miembro" }).click();
+  const membershipEditor = directorPage.getByRole("dialog");
+  await membershipEditor.getByLabel("Tipo de miembro").selectOption("npc");
+  await membershipEditor.getByLabel("Miembro",{ exact:true }).selectOption(String(recruit.id));
+  await membershipEditor.getByLabel("Rango o función").fill("Vigía");
+  await membershipEditor.getByRole("button",{ name:"Guardar pertenencia" }).click();
+  await directorOrg.getByText("4 en total · 1 PJ · 3 PNJ").waitFor();
+  directorPage.once("dialog",(dialog) => dialog.accept());
+  await directorOrg.getByRole("button",{ name:`Retirar a ${recruit.name}`,exact:true }).click();
+  await directorOrg.getByText("3 en total · 1 PJ · 2 PNJ").waitFor();
+  await directorOrg.getByLabel("Grupo",{ exact:true }).selectOption(String(visitors));
+  await directorOrg.getByLabel("Personaje",{ exact:true }).selectOption(String(character.id));
+  await directorOrg.getByRole("button",{ name:"Configurar influencia" }).click();
+  await directorPage.getByRole("dialog").getByLabel("Peso de la influencia (%)").fill("75");
+  await directorPage.getByRole("button",{ name:"Guardar influencia" }).click();
+  await directorOrg.getByText("Promedio individual +60 · 1 PJ activos · peso 75 %").waitFor();
+  await directorOrg.getByRole("button",{ name:"Editar reputación individual" }).click();
+  const individualEditor = directorPage.getByRole("dialog");
+  await individualEditor.getByLabel("Reputación individual",{ exact:true }).fill("70");
+  await individualEditor.getByLabel("Motivo del cambio").fill("Defendió la brújula");
+  await individualEditor.getByRole("button",{ name:"Guardar reputación" }).click();
+  await directorOrg.getByText("Promedio individual +70 · 1 PJ activos · peso 75 %").waitFor();
+  await capture(directorPage,"director-organizacion-reputacion");
+  await directorOrg.getByRole("button",{ name:"Historial individual" }).click();
+  await directorPage.getByRole("dialog").getByText(/Anuncio del puerto/).waitFor();
+  await capture(directorPage,"director-historial-individual");
+  await directorPage.keyboard.press("Escape");
+
+  const playerOrg = await openAlliance(playerPage);
+  await playerOrg.getByText("2 en total · 1 PJ · 1 PNJ").waitFor();
+  assert.equal(await playerOrg.getByText(hiddenEnvoy.name).count(),0);
+  assert.equal(await playerOrg.getByRole("button",{ name:"Añadir miembro" }).count(),0);
+  assert.equal(await playerOrg.getByRole("button",{ name:"Editar reputación individual" }).count(),0);
+  await playerOrg.getByLabel("Grupo",{ exact:true }).selectOption(String(visitors));
+  await playerOrg.getByText("Efectiva compartida",{ exact:true }).waitFor();
+  await capture(playerPage,"jugador-organizacion");
+  await playerOrg.getByRole("button",{ name:character.name,exact:true }).click();
+  await playerPage.locator(".character-sections").getByRole("button",{ name:"Reputación",exact:true }).click();
+  const characterReputation = playerPage.locator(".individual-reputation");
+  await characterReputation.getByLabel("Organización",{ exact:true }).selectOption(String(alliance.id));
+  await characterReputation.getByText(/70 · Aliado/).waitFor();
+  await characterReputation.getByText(/base \+20 · efectiva compartida \+73/).waitFor();
+  assert.ok(await playerPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await capture(playerPage,"jugador-ficha-reputacion");
   console.log("Passed chronicle, reputation, atomic treasury, access controls and browser checks.");
 } finally {
   await browser?.close();

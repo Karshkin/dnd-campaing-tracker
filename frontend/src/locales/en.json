@@ -247,6 +247,7 @@
     "closeViewer": "Close viewer",
     "removePortrait": "Remove portrait",
     "sections": {
+      "reputation": "Reputation",
       "summary": "Overview",
       "abilities": "Abilities and equipment",
       "inventory": "Inventory",

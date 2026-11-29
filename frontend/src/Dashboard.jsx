@@ -32,7 +32,7 @@ export function Dashboard({ director, characters, navigate, views }) {
       read(supabase.from("chronicle_quests").select("id,title,status").eq("status", "active").order("title").limit(5)),
       read(supabase.from("diary_entries").select("id,title,created_at").order("created_at", { ascending: false }).limit(5)),
       read(supabase.from("treasury_wallet").select("group_id,denomination,balance").not("group_id", "is", null).limit(40)),
-      read(supabase.from("faction_reputation").select("score,organization_id,group_id").neq("score", 0).limit(8)),
+      read(supabase.rpc("group_reputation").neq("effective_score", 0).limit(8)),
       read(supabase.from("inventory_groups").select("id,name").order("name").limit(30)),
       read(supabase.from("campaign_activity").select("id,entity_kind,action,occurred_at").order("occurred_at", { ascending: false }).limit(12)),
       optional(supabase.rpc("visible_encounters")),
@@ -80,7 +80,7 @@ export function Dashboard({ director, characters, navigate, views }) {
         <button type="button" onClick={() => navigate("inventory")}>Abrir inventario</button>
       </section>
       <section className="card"><h3>Reputación</h3>
-        {data.factions.length ? <ul>{data.factions.map(({ group_id, organization_id, score }) => (
+        {data.factions.length ? <ul>{data.factions.map(({ group_id, organization_id, effective_score: score }) => (
           <li key={`${group_id}:${organization_id}`}>
             {data.organizations.find(({ id }) => id === organization_id)?.name} · {groupName(group_id)} · {score}
           </li>
