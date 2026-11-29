@@ -241,6 +241,22 @@
     "image": "Entry image {{number}}"
   },
   "characterSheet": {
+    "shareNewImages": "Share new images with the campaign",
+    "makePrivate": "Make private",
+    "shareImage": "Share image",
+    "closeViewer": "Close viewer",
+    "removePortrait": "Remove portrait",
+    "sections": {
+      "summary": "Overview",
+      "abilities": "Abilities and equipment",
+      "inventory": "Inventory",
+      "story": "Story and notes",
+      "images": "Images"
+    },
+    "saveError": "Could not save the character sheet.",
+    "imageError": "Could not manage the image.",
+    "previousImage": "Previous image",
+    "nextImage": "Next image",
     "privateFields": "Private fields",
     "privacyHelp": "Sheet details are shared with the campaign by default. Mark fields that only you can view. If the Nivel20 link is unchecked, administrators can also view it.",
     "privateTag": "Private",

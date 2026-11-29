@@ -48,12 +48,16 @@ function CampaignSearch({ entries }) {
   </details>;
 }
 
-export function AppHeader({ campaign, emblem, selector, user, entries, notices, preferences, logout, authActions, createActions = [], onCreate }) {
+export function AppHeader({ campaign, emblem, cover, selector, user, entries, notices, preferences, logout, authActions, createActions = [], onCreate }) {
   const { t } = useTranslation();
-  return <header className="app-header">
+  return <header className="app-header" style={{ "--identity-accent": campaign?.accent }}>
+    {cover && <img className="app-identity-cover" src={cover} alt="" />}
     <div className="app-identity">
-      {emblem ? <img src={emblem} alt="" width="34" height="34" /> : <BookOpen size={23} aria-hidden="true" />}
-      <span>{t("app.title")}</span>
+      {campaign ? <img src={emblem || `${import.meta.env.BASE_URL}d20.png`} alt="" width="48" height="48" /> : <BookOpen size={23} aria-hidden="true" />}
+      <div>
+        {campaign ? <><strong className="campaign-identity-title">{campaign.name}</strong>
+          {campaign.description && <p>{campaign.description}</p>}</> : <span>{t("app.title")}</span>}
+      </div>
     </div>
     {campaign && <div className="header-campaign">{selector}</div>}
     <div className="header-actions">

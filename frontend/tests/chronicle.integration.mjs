@@ -723,6 +723,8 @@ try {
   assert.equal(await playerPage.getByRole("navigation", { name: "Menú de campaña" }).isVisible(), false);
   await mobileMenu.click();
   await playerPage.getByRole("button", { name: "Inventario", exact: true }).click();
+  await playerPage.getByRole("heading", { name: "Monedero personal", exact: true }).waitFor();
+  await playerPage.getByRole("button", { name: "Grupal", exact: true }).click();
   await playerPage.getByRole("heading", { name: "Monedero", exact: true }).waitFor();
   assert.equal(await mobileMenu.getAttribute("aria-expanded"), "false");
   assert.equal(await playerPage.getByRole("heading", { name: "Crónica de aventuras" }).count(), 0);
