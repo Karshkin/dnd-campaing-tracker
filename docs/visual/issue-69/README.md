@@ -33,10 +33,11 @@ Las capturas comparan el commit `1c15d5f` y esta rama en Chromium contra el mism
 | Editor de rumor | `Investigación` | [Antes](antes/modal-rumor.jpg) · [Después](despues/modal-rumor.jpg) | Formulario y foco de regreso |
 | Editor de sesión | `Crónica` | [Antes](antes/modal-sesion.jpg) · [Después](despues/modal-sesion.jpg) | Formulario en panel y notas de dirección |
 | Editor de ficha | `Personajes` | [Antes](antes/modal-personaje.jpg) · [Después](despues/modal-personaje.jpg) | Formularios y foco |
-| Invitación | `#/register?invite` | [Antes](antes/registro-invitacion.jpg) · [Después](despues/registro-invitacion.jpg) | Entrada por enlace con token local |
+| Invitación | `?invite=…#/register` | [Antes](antes/registro-invitacion.jpg) · [Después](despues/registro-invitacion.jpg) | Entrada por enlace con token local |
 
 ## Estados y resoluciones
 
+- Tablet a 768 px · [Rumores como director](despues/director-768-rumores.jpg)
 - Móvil a 390 px · [Acceso](despues/acceso-390.jpg) · [Registro](despues/registro-390.jpg) · [Atlas](despues/jugador-390-atlas.jpg) · [Rumores](despues/jugador-390-rumores.jpg) · [Personajes](despues/jugador-390-personajes.jpg)
 - Juego de datos con múltiples PNJ, sin retratos y con rumor largo · [Directorio](despues/pnj.jpg) · [Rumores](despues/rumores.jpg)
 - [Búsqueda vacía](despues/rumores-vacio.jpg) · [Carga](despues/rumores-cargando.jpg) · [Error simulado](despues/rumores-error.jpg)

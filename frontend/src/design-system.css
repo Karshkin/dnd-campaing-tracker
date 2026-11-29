@@ -156,3 +156,16 @@
 .app-main .entity-card .record-menu { justify-self: start; }
 .app-main :is(.chronicle-flow, .encounter-page, .group-inventory, .treasury-panel) > button { justify-self: start; }
 .app-main .record-index button { width: 100%; }
+/* Each mission status already occupies one board column. */
+.app-main .quest-groups .entity-grid { grid-template-columns: minmax(0,1fr); }
+@media (max-width: 540px) {
+  .app-header:has(.header-campaign) .app-identity { grid-column: 1 / -1; }
+  .app-header:has(.header-campaign) .header-actions {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+  }
+  .app-header:has(.header-campaign) .header-campaign { grid-row: 3; grid-column: 1 / -1; }
+  .app-header .header-panel { top: 100%; right: 0; }
+}
+.app-main .entity-grid > li > button { justify-self: start; width: fit-content; max-width: 100%; }

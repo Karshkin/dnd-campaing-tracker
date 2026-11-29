@@ -177,8 +177,17 @@ try {
         window.scrollTo(0,0);
       });
       if (!before) {
-        const width = await page.evaluate(() => [document.documentElement.scrollWidth,innerWidth]);
-        assert.ok(width[0] <= width[1]+1,`${name}: horizontal overflow ${width.join("/")}`);
+        const layout = await page.evaluate(() => {
+          const campaign = document.querySelector(".header-campaign")?.getBoundingClientRect();
+          const actions = document.querySelector(".header-actions")?.getBoundingClientRect();
+          return {
+            width: [document.documentElement.scrollWidth,innerWidth],
+            headerOverlap: campaign && actions && campaign.left < actions.right - 1 && campaign.right > actions.left + 1
+              && campaign.top < actions.bottom - 1 && campaign.bottom > actions.top + 1,
+          };
+        });
+        assert.ok(layout.width[0] <= layout.width[1]+1,`${name}: horizontal overflow ${layout.width.join("/")}`);
+        assert.ok(!layout.headerOverlap,`${name}: campaign picker overlaps the header actions`);
       }
       if (prefix && save) await page.screenshot({path:`${prefix}/${name}.jpg`,type:"jpeg",quality:75,fullPage:true,animations:"disabled"});
     }
@@ -238,7 +247,8 @@ try {
             assert.ok(!(await page.locator("body").textContent()).includes(hiddenNpc.name),`${view} leaked a hidden NPC`);
           }
           const captureName = actor === "director" && width === 1440 ? name : `${actor}-${width}-${name}`;
-          await capture(page,captureName, width === 1440 && actor === "director" || width === 390 && actor === "jugador" && ["atlas","rumores","personajes"].includes(name));
+          await capture(page,captureName, width === 1440 && actor === "director" || width === 390 && actor === "jugador" && ["atlas","rumores","personajes"].includes(name)
+            || width === 768 && actor === "director" && name === "rumores");
           if (width !== 1440 || actor !== "director") continue;
           if (view === "home") {
             const notices = page.locator('summary[aria-label="Novedades"]');
@@ -257,6 +267,11 @@ try {
           if (view === "chronicle") {
             for (const [label,target] of [["Misiones","misiones"],["Entradas del diario","diario"],["Galería","galeria"]]) {
               await page.getByRole("button",{name:label,exact:true}).first().click();
+              if (!before && target === "misiones") {
+                const width = await page.locator(".quest-group .chronicle-panel").first().evaluate((card) =>
+                  card.getBoundingClientRect().width / card.closest(".quest-group").getBoundingClientRect().width);
+                assert.ok(width > .8,"mission cards must use the available status column");
+              }
               await capture(page,target);
             }
             await page.getByRole("button",{name:"Sesiones",exact:true}).click();

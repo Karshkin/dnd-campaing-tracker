@@ -1563,9 +1563,9 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
                           </a>
                         )}
                         {char.user_id === currentUser?.id && hasPagePermission("characters", "edit") && (
-                          <button type="button" onClick={() => deleteCharacter(char.id)}>
-                            {t('common.delete')}
-                          </button>
+                          <ActionMenu label="Acciones">
+                            <button type="button" onClick={() => deleteCharacter(char.id)}>{t('common.delete')}</button>
+                          </ActionMenu>
                         )}
                       </div>
                     </li>
@@ -1946,13 +1946,13 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
                       {org.description && <p className="card-meta">{org.description.length > 160 ? `${org.description.slice(0, 157)}…` : org.description}</p>}
 
                       {hasPagePermission("organizations", "edit") && (
-                        <div style={{ display: "flex", gap: "0.35rem", marginTop: "0.5rem" }} onClick={(e) => e.stopPropagation()}>
+                        <ActionMenu label="Acciones">
                           <label style={{ fontSize: "0.78rem", cursor: "pointer" }} title={t('common.replaceImage')}>
                             {t('common.imageLabel')}
                             <input type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => { if (e.target.files[0]) uploadOrganizationImage(org.id, e.target.files[0]); }} />
                           </label>
                           <button type="button" onClick={() => deleteOrganization(org.id)} style={{ fontSize: "0.78rem", padding: "2px 6px" }}>{t('common.delete')}</button>
-                        </div>
+                        </ActionMenu>
                       )}
                     </div>
                   </div>
@@ -2104,15 +2104,15 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
                           {ally.alignment === "foe" && <StatusBadge tone="negative">{t('npcs.foe')}</StatusBadge>}
                           {ally.alignment === "neutral" && <StatusBadge tone="neutral">{t('npcs.neutral')}</StatusBadge>}
                         </div>
-                        <div style={{ display: "flex", gap: "0.25rem" }}>
-                          {hasPagePermission("npcs", "edit") && ally.image_path && (
+                        {hasPagePermission("npcs", "edit") && <ActionMenu label="Acciones">
+                          {ally.image_path && (
                             <label style={{ fontSize: "0.8rem", cursor: "pointer" }} title={t('common.replaceImage')}>
                               <RefreshCw size={16} aria-hidden="true" />
                               <input type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => { if (e.target.files[0]) uploadAllyImage(ally.id, e.target.files[0]); }} />
                             </label>
                           )}
-                          {hasPagePermission("npcs", "edit") && <button type="button" onClick={() => deleteAlly(ally.id)}>{t('common.delete')}</button>}
-                        </div>
+                          <button type="button" onClick={() => deleteAlly(ally.id)}>{t('common.delete')}</button>
+                        </ActionMenu>}
                       </div>
                       <details className="entity-detail"><summary>Ver perfil</summary>
                       {hasPagePermission("npcs", "edit") && (
