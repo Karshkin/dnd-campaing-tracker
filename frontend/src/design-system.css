@@ -169,3 +169,6 @@
   .app-header .header-panel { top: 100%; right: 0; }
 }
 .app-main .entity-grid > li > button { justify-self: start; width: fit-content; max-width: 100%; }
+@media (max-width: 540px) {
+  .app-header .campaign-picker select { width: 100%; min-width: 0; }
+}
