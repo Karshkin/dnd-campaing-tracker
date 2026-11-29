@@ -271,18 +271,6 @@
   padding: 0;
 }
 .portrait-list > li { border-bottom: 1px solid var(--line); padding-bottom: 1rem; min-width: 0; }
-.npc-portrait {
-  display: grid;
-  place-items: center;
-  width: 100%;
-  aspect-ratio: 5 / 3;
-  object-fit: cover;
-  background: var(--surface-muted);
-  cursor: pointer;
-  color: var(--bronze);
-}
-.npc-portrait svg { width: 2.25rem; height: 2.25rem; }
-.portrait-list .campaign-entry-content { margin-top: .7rem; }
 .statblock-list > li {
   border-top: 3px solid var(--accent);
   background: var(--surface-muted);

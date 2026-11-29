@@ -1,3 +1,4 @@
+import { DirectoryPortrait } from "./DirectoryPortrait";
 import { ActionMenu, DataTable, EmptyState, EntityCard, EntityGrid, FilterBar, SearchBar, StatusBadge, matchesSearch } from "./DesignSystem";
 import { CharacterInventory, PersonalInventory } from "./PersonalInventory";
 import { ActionDialog, CreationForm, CreationIntent, RelatedSelect } from "./ActionDialog";
@@ -89,7 +90,9 @@ function hasLevel(actual, required) {
 
 // ===== MAIN APP =====
 const views = ["home", "calendar", "encounters", "correspondence", "investigation", "tracker", "chronicle", "inventory", "merchants", "characters", "bestiary", "organizations", "npcs", "admin", "login", "register"];
+const npcProfileFromHash = () => Number(window.location.hash.match(/^#\/?npcs\/(\d+)$/)?.[1]) || null;
 const parseView = () => {
+  if (npcProfileFromHash()) return "npcs";
   const view = window.location.hash.replace(/^#\/?/, "");
   return view === "resources" ? "inventory" : views.includes(view) ? view : "tracker";
 };
@@ -118,6 +121,7 @@ function App() {
 
 function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin = false, onSaved }) {
   const [entityAnchor, setEntityAnchor] = useState(null);
+  const [npcProfileId, setNpcProfileId] = useState(npcProfileFromHash);
   const [directorySearch, setDirectorySearch] = useState({});
   const [adminSection, setAdminSection] = useState(null);
   const searchFor = (view) => directorySearch[view] ?? "";
@@ -146,6 +150,7 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
     const handlePop = () => {
       if (/^#\/?resources$/.test(window.location.hash)) setInventoryTab("group");
       setActiveView(parseView());
+      setNpcProfileId(npcProfileFromHash());
     };
     window.addEventListener("hashchange", handlePop);
     return () => window.removeEventListener("hashchange", handlePop);
@@ -969,10 +974,20 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
   function searchRows(rows, section, view, open = () => {}) {
     return rows.map((row) => ({
       key: `${section}:${row.id}`, title: row.title ?? row.name, section: t(`nav.${section}`),
-      open: () => { open(row); navigate(view); },
+      open: () => { navigate(view); open(row); },
     }));
   }
+  function openNpcProfile(record) {
+    window.location.hash = `/npcs/${record.id}`;
+    setNpcProfileId(record.id);
+    setActiveView("npcs");
+  }
+
   function openRecord(view, prefix, record) {
+    if (view === "npcs") {
+      openNpcProfile(record);
+      return;
+    }
     setSearchFor(view)("");
     setEntityAnchor({ view, id: `${prefix}-${record.id}` });
   }
@@ -1010,6 +1025,47 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
     { action: "shop", view: "merchants", label: "Crear tienda", group: t("nav.inventory"), allowed: campaign?.is_director && hasPagePermission("tracker") },
     { action: "marker", view: "tracker", label: t("shell.addLocation"), group: t("nav.locations"), allowed: trackerMap && hasPagePermission("tracker","edit") },
   ].filter(({ allowed }) => allowed);
+
+  const activeNpc = allies.find(({ id }) => id === npcProfileId);
+  const visibleNpcs = allies.filter((row) => matchesSearch(searchFor("npcs"), row.name, row.role, row.location,
+    organizations.find(({ id }) => id === row.organization_id)?.name));
+  const npcEditable = hasPagePermission("npcs", "edit");
+
+  useEffect(() => {
+    if (activeView === "npcs" && activeNpc?.id) {
+      document.getElementById(`npc_id-${activeNpc.id}`)?.focus();
+    }
+  }, [activeView, activeNpc?.id]);
+
+  function npcHeader(ally) {
+    const org = organizations.find(({ id }) => id === ally.organization_id);
+    const tone = { allied: "positive", foe: "negative", neutral: "neutral" }[ally.alignment];
+    return <>
+      <DirectoryPortrait src={ally.image_path} name={ally.name} fallback={<CircleUser />}
+        viewLabel={t("common.clickToView")} uploadLabel={t("npcs.addPortrait")}
+        onOpen={setSelectedAllyImage} onUpload={npcEditable ? (file) => uploadAllyImage(ally.id, file) : undefined} />
+      <div className="npc-card-identity">
+        <h2>{ally.name}</h2>
+        {org && <button type="button" className="npc-affiliation" onClick={() => {
+          navigate("organizations");
+          setSelectedOrg(org);
+        }}>{org.name}</button>}
+        {tone && <StatusBadge tone={tone}>{t(`npcs.${ally.alignment}`)}</StatusBadge>}
+      </div>
+      {npcEditable && <div className="npc-card-menu">
+        <ActionMenu label="Acciones">
+          {ally.image_path && <label className="portrait-replace">
+            {t("common.replaceImage")}
+            <input type="file" accept="image/*" onChange={(event) => {
+              const file = event.currentTarget.files[0];
+              if (file) uploadAllyImage(ally.id, file);
+            }} />
+          </label>}
+          <button type="button" onClick={() => deleteAlly(ally.id)}>{t("common.delete")}</button>
+        </ActionMenu>
+      </div>}
+    </>;
+  }
 
   return (
     <CreationIntent.Provider value={createIntent ? { action: createIntent, acknowledge: () => setCreateIntent(null) } : null}>
@@ -1530,17 +1586,8 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
                 <EntityGrid className="character-roster directory-grid">
                   {characters.filter((row) => matchesSearch(searchFor("characters"), row.name, row.race, row.character_class)).map((char) => (
                     <li key={char.id} className="character-roster-item">
-                      {char.image_path ? (
-                        <img
-                          src={char.image_path}
-                          alt={char.name}
-                          onClick={() => setSelectedCharacterImage(char.image_path)} tabIndex={0} role="button" onKeyDown={(event) => { if (["Enter", " "].includes(event.key)) { event.preventDefault(); setSelectedCharacterImage(char.image_path); } }}
-                          style={{ width: "48px", height: "48px", objectFit: "cover", borderRadius: "50%", cursor: "pointer", border: "2px solid #8b4513", flexShrink: 0 }}
-                          title={t('common.clickToView')}
-                        />
-                      ) : (
-                        <span style={{ fontSize: "2rem", flexShrink: 0 }}>{char.emoji || <CircleUser aria-hidden="true" />}</span>
-                      )}
+                      <DirectoryPortrait src={char.image_path} name={char.name}
+                        fallback={char.emoji || <CircleUser />} viewLabel={t("common.clickToView")} onOpen={setSelectedCharacterImage} />
                       <span className="character-roster-summary">
                         {char.image_path && char.emoji && <span aria-hidden="true">{char.emoji} </span>}
                         <strong>{char.name}</strong><span>{t('characters.lvl')} {char.level} {char.race} {char.character_class}</span>
@@ -1580,9 +1627,8 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
                       <EntityGrid className="character-companion-grid">
                         {companions.filter((row) => matchesSearch(searchFor("characters"), row.name, row.race, row.character_class)).map((companion) => (
                           <li key={companion.id}>
-                            {companion.image_path ? <button type="button" className="character-thumb" onClick={() => setSelectedCharacterImage(companion.image_path)}>
-                              <img src={companion.image_path} alt={companion.name} />
-                            </button> : <span className="character-companion-emoji" aria-hidden="true">{companion.emoji || <CircleUser aria-hidden="true" />}</span>}
+                            <DirectoryPortrait src={companion.image_path} name={companion.name}
+                              fallback={companion.emoji || <CircleUser />} viewLabel={t("common.clickToView")} onOpen={setSelectedCharacterImage} />
                             <div>
                               <strong>{companion.name}</strong>
                               <span>{[companion.race, companion.character_class, `${t("characters.lvl")} ${companion.level}`].filter(Boolean).join(" · ")}</span>
@@ -1823,22 +1869,9 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
             <EntityGrid className="statblock-list directory-grid">
               {creatures.filter((row) => matchesSearch(searchFor("bestiary"), row.name, row.creature_type, row.challenge_rating)).map((creature) => (
                 <EntityCard key={creature.id} id={`creature_id-${creature.id}`} tabIndex={-1}>
-                  {creature.image_path ? (
-                    <img
-                      src={creature.image_path}
-                      alt={creature.name}
-                      onClick={() => setSelectedCreatureImage(creature.image_path)}
-                      style={{ width: "64px", height: "64px", objectFit: "cover", borderRadius: "4px", cursor: "pointer", border: "2px solid #8b4513", flexShrink: 0 }}
-                      title={t('common.clickToView')}
-                    />
-                  ) : hasPagePermission("bestiary", "edit") ? (
-                    <label style={{ width: "64px", height: "64px", border: "2px dashed #8b4513", borderRadius: "4px", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", flexShrink: 0, fontSize: "1.8rem" }} title={t('common.addImage')}>
-                      <Skull aria-hidden="true" />
-                      <input type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => { if (e.target.files[0]) uploadCreatureImage(creature.id, e.target.files[0]); }} />
-                    </label>
-                  ) : (
-                    <span style={{ fontSize: "2rem", flexShrink: 0 }}><Skull aria-hidden="true" /></span>
-                  )}
+                  <DirectoryPortrait src={creature.image_path} name={creature.name} fallback={<Skull />}
+                    viewLabel={t("common.clickToView")} uploadLabel={t("common.addImage")} onOpen={setSelectedCreatureImage}
+                    onUpload={hasPagePermission("bestiary", "edit") ? (file) => uploadCreatureImage(creature.id, file) : undefined} />
                   <div className="campaign-entry-content">
                     <div className="row">
                       <h2>{creature.name}</h2>
@@ -1930,13 +1963,8 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
                     className="organization-tile"
                     data-active={isSelected}
                   >
-                    <div className="organization-emblem">
-                      {org.image_path ? (
-                        <img src={org.image_path} alt={org.name} className="organization-emblem-image" />
-                      ) : (
-                        <span style={{ fontSize: "3rem" }}><Castle aria-hidden="true" /></span>
-                      )}
-                    </div>
+                    <DirectoryPortrait src={org.image_path} name={org.name} fallback={<Castle />}
+                      viewLabel={t("common.clickToView")} onOpen={setSelectedOrgImage} />
                     <div style={{ padding: "0.6rem 0.75rem" }}>
                       <button className="organization-open" type="button" aria-expanded={isSelected}
                         onClick={(event) => {
@@ -1988,7 +2016,7 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
                     onOpen={(member) => {
                       if (member.kind === "npc") {
                         navigate("npcs");
-                        openRecord("npcs", "npc_id", member);
+                        openNpcProfile(member);
                       } else {
                         loadCharacterDetails(member);
                         navigate("characters");
@@ -2012,6 +2040,26 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
       {activeView === "npcs" && hasPagePermission("npcs") ? (
         <section className="npc-page">
           <article className="npc-directory">
+            {activeNpc ? <div className="npc-profile" key={activeNpc.id}>
+              <a href="#/npcs">Volver a PNJs</a>
+              <section className="npc-card" id={`npc_id-${activeNpc.id}`} tabIndex={-1}>{npcHeader(activeNpc)}</section>
+              <div className="npc-profile-details">
+                {npcEditable && <div className="row" role="group" aria-label={t("npcs.relationshipLabel")}>
+                  {["allied", "neutral", "foe"].map((alignment) => <button type="button" key={alignment}
+                    aria-pressed={activeNpc.alignment === alignment} onClick={() => setAllyAlignment(activeNpc.id, alignment)}>
+                    {t(`npcs.${alignment}`)}
+                  </button>)}
+                </div>}
+                {activeNpc.role && <p><strong>{t("npcs.roleLabel")}</strong> {activeNpc.role}</p>}
+                {activeNpc.location && <p><strong>{t("npcs.locationLabel")}</strong> {activeNpc.location}</p>}
+                {activeNpc.relationship && <p><strong>{t("npcs.relationshipLabel")}</strong> {activeNpc.relationship}</p>}
+                {activeNpc.notes && <p className="chronicle-pre"><strong>{t("npcs.notesLabel")}</strong> {activeNpc.notes}</p>}
+                <CampaignEntryTools visibilityCharacters={campaign?.is_director ? characters : null} collection="allies" entry={activeNpc}
+                  editable={npcEditable} api={request} refresh={refreshAllies} onView={setSelectedAllyImage} />
+                <CampaignComments collection="allies" entryId={activeNpc.id} authors={commentAuthors} />
+              </div>
+            </div> : <>
+
             <PageHeader title={t("npcs.title")} description="Consulta sus afiliaciones, relaciones y localizaciones." actions={hasPagePermission("npcs", "edit") && (
               <ActionDialog action="npc" label={t("admin.addNPC")}>
                 {(close) => <CreationForm onSubmit={submitAlly} onSaved={close} error={allyError}>
@@ -2067,87 +2115,14 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
 
             <h3>{t('npcs.known')}</h3>
             {directoryFilter("npcs", "Buscar PNJ")}
-            {!allies.some((row) => matchesSearch(searchFor("npcs"), row.name, row.role, row.location, organizations.find(({ id }) => id === row.organization_id)?.name)) && <EmptyState>No hay PNJ que coincidan.</EmptyState>}
-            <EntityGrid className="portrait-list directory-grid">
-              {allies.filter((row) => matchesSearch(searchFor("npcs"), row.name, row.role, row.location, organizations.find(({ id }) => id === row.organization_id)?.name)).map((ally) => {
-                const org = organizations.find((o) => o.id === ally.organization_id);
-                return (
-                  <EntityCard key={ally.id} id={`npc_id-${ally.id}`} tabIndex={-1}>
-                    {ally.image_path ? (
-                      <img
-                        src={ally.image_path}
-                        alt={ally.name}
-                        onClick={() => setSelectedAllyImage(ally.image_path)}
-                        className="npc-portrait"
-                        title={t('common.clickToView')}
-                      />
-                     ) : hasPagePermission("npcs", "edit") ? (
-                      <label className="npc-portrait" title={t('npcs.addPortrait')}>
-                        <CircleUser aria-hidden="true" />
-                        <input type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => { if (e.target.files[0]) uploadAllyImage(ally.id, e.target.files[0]); }} />
-                      </label>
-                    ) : (
-                      <span className="npc-portrait"><CircleUser aria-hidden="true" /></span>
-                    )}
-                    <div className="campaign-entry-content">
-                      <div className="row">
-                        <div>
-                          <h2>{ally.name}</h2>
-                          {org && (
-                            <button type="button" className="text-action"
-                              onClick={() => { navigate("organizations"); setSelectedOrg(org); }}
-                              style={{ marginLeft: "0.5rem", fontSize: "0.85rem", color: "var(--ink-mid)", cursor: "pointer", textDecoration: "underline" }}
-                              title={t('npcs.goToOrg')}
-                            >{org.name}</button>
-                          )}
-                          {ally.alignment === "allied" && <StatusBadge tone="positive">{t('npcs.allied')}</StatusBadge>}
-                          {ally.alignment === "foe" && <StatusBadge tone="negative">{t('npcs.foe')}</StatusBadge>}
-                          {ally.alignment === "neutral" && <StatusBadge tone="neutral">{t('npcs.neutral')}</StatusBadge>}
-                        </div>
-                        {hasPagePermission("npcs", "edit") && <ActionMenu label="Acciones">
-                          {ally.image_path && (
-                            <label style={{ fontSize: "0.8rem", cursor: "pointer" }} title={t('common.replaceImage')}>
-                              <RefreshCw size={16} aria-hidden="true" />
-                              <input type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => { if (e.target.files[0]) uploadAllyImage(ally.id, e.target.files[0]); }} />
-                            </label>
-                          )}
-                          <button type="button" onClick={() => deleteAlly(ally.id)}>{t('common.delete')}</button>
-                        </ActionMenu>}
-                      </div>
-                      <details className="entity-detail"><summary>Ver perfil</summary>
-                      {hasPagePermission("npcs", "edit") && (
-                        <div style={{ display: "flex", gap: "0.35rem", marginTop: "0.4rem" }}>
-                          <button
-                            type="button"
-                            onClick={() => setAllyAlignment(ally.id, "allied")}
-                            style={{ fontSize: "0.75rem", padding: "2px 8px", background: ally.alignment === "allied" ? "#2d6a2d" : undefined, color: ally.alignment === "allied" ? "#fff" : undefined }}
-                          >{t('npcs.allied')}</button>
-                          <button
-                            type="button"
-                            onClick={() => setAllyAlignment(ally.id, "neutral")}
-                            style={{ fontSize: "0.75rem", padding: "2px 8px", background: ally.alignment === "neutral" ? "#555" : undefined, color: ally.alignment === "neutral" ? "#fff" : undefined }}
-                          >{t('npcs.neutral')}</button>
-                          <button
-                            type="button"
-                            onClick={() => setAllyAlignment(ally.id, "foe")}
-                            style={{ fontSize: "0.75rem", padding: "2px 8px", background: ally.alignment === "foe" ? "#8b1a1a" : undefined, color: ally.alignment === "foe" ? "#fff" : undefined }}
-                          >{t('npcs.foe')}</button>
-                        </div>
-                      )}
-                      {ally.role && <p style={{ margin: "0.2rem 0 0" }}><strong>{t('npcs.roleLabel')}</strong> {ally.role}</p>}
-                      {ally.location && <p style={{ margin: "0.2rem 0 0" }}><strong>{t('npcs.locationLabel')}</strong> {ally.location}</p>}
-                      {ally.relationship && <p style={{ margin: "0.2rem 0 0" }}><strong>{t('npcs.relationshipLabel')}</strong> {ally.relationship}</p>}
-                      {ally.notes && <p style={{ margin: "0.2rem 0 0" }}><strong>{t('npcs.notesLabel')}</strong> {ally.notes}</p>}
-                      <CampaignEntryTools visibilityCharacters={campaign?.is_director ? characters : null} collection="allies" entry={ally} organizations={organizations}
-                        editable={hasPagePermission("npcs", "edit")} api={request}
-                        refresh={refreshAllies} onView={setSelectedAllyImage} />
-                      <CampaignComments collection="allies" entryId={ally.id} authors={commentAuthors} />
-                      </details>
-                    </div>
-                  </EntityCard>
-                );
-              })}
+            {!visibleNpcs.length && <EmptyState>No hay PNJ que coincidan.</EmptyState>}
+            <EntityGrid className="portrait-list npc-grid">
+              {visibleNpcs.map((ally) => <EntityCard key={ally.id} className="npc-card">
+                {npcHeader(ally)}
+                <a className="npc-profile-link" href={`#/npcs/${ally.id}`}>Ver perfil <span aria-hidden="true">→</span></a>
+              </EntityCard>)}
             </EntityGrid>
+            </>}
           </article>
         </section>
       ) : null}
