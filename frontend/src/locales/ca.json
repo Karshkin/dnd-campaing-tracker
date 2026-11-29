@@ -247,6 +247,7 @@
     "closeViewer": "Tanca el visor",
     "removePortrait": "Elimina el retrat",
     "sections": {
+      "reputation": "Reputació",
       "summary": "Resum",
       "abilities": "Habilitats i equipament",
       "inventory": "Inventari",

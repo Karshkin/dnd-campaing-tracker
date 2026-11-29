@@ -247,6 +247,7 @@
     "closeViewer": "Cerrar visor",
     "removePortrait": "Quitar retrato",
     "sections": {
+      "reputation": "Reputación",
       "summary": "Resumen",
       "abilities": "Habilidades y equipo",
       "inventory": "Inventario",

@@ -24,7 +24,8 @@ import { GroupInventory } from "./GroupInventory";
 import { Achievements } from "./Achievements";
 import { CollaborativeDiary } from "./CollaborativeDiary";
 import { Chronicle } from "./Chronicle";
-import { Reputation } from "./Reputation";
+import { IndividualReputation, Reputation } from "./Reputation";
+import { OrganizationMembers } from "./OrganizationMembers";
 import { CampaignAppearance, CampaignSelector, CampaignWorkspace } from "./CampaignWorkspace";
 import { campaignInvitations, campaignLink, campaignRequest, campaignSettings, readProfile, selectedCampaignRef, supabase } from "./campaign";
 const PAGE_KEYS = ["tracker", "characters", "bestiary", "organizations", "npcs", "admin"];
@@ -203,6 +204,8 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
   const [selectedOrgRecord, setSelectedOrg] = useState(null);
   const selectedOrg = organizations.find((row) => row.id === selectedOrgRecord?.id) ?? null;
   const [selectedOrgImage, setSelectedOrgImage] = useState(null);
+  const [reputationRevision, setReputationRevision] = useState(0);
+  const refreshReputation = () => setReputationRevision((current) => current + 1);
   const [orgError, setOrgError] = useState("");
 
   // Map state
@@ -1644,7 +1647,8 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
                 </div>
 
                 <div className="character-sections" role="group" aria-label={t("characterSheet.title")}>
-                  {["summary", "abilities", ...(ownsSelectedCharacter ? ["inventory"] : []), "story", "images"].map((section) =>
+                  {["summary", "abilities", ...(ownsSelectedCharacter ? ["inventory"] : []), "story", "images",
+                    ...((ownsSelectedCharacter || campaign?.is_director) && hasPagePermission("organizations") ? ["reputation"] : [])].map((section) =>
                     <button type="button" key={section} aria-pressed={characterSection === section}
                       onClick={() => setCharacterSection(section)}>{t(`characterSheet.sections.${section}`)}</button>)}
                 </div>
@@ -1658,6 +1662,9 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
                   <CampaignComments key={`comments-${selectedCharacter.id}`} collection="characters"
                     entryId={selectedCharacter.id} authors={commentAuthors} />
                 </>}
+                {characterSection === "reputation" && <IndividualReputation characterId={selectedCharacter.id}
+                  organizations={organizations} director={campaign?.is_director} onChanged={refreshReputation}
+                  onOpen={(row) => { setSelectedOrg(row); navigate("organizations"); openRecord("organizations", "organization_id", row); }} />}
                 {characterSection === "images" && <>
                   <ImageGallery key={`gallery-${selectedCharacter.id}`} path={`/characters/${selectedCharacter.id}/gallery`}
                     editable={canEditSelectedCharacter || campaign?.is_director} manageVisibility api={request} onView={setSelectedCharacterImage} />
@@ -1971,27 +1978,23 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
                     editable={hasPagePermission("organizations", "edit")} api={request}
                     refresh={refreshOrganizations} onView={setSelectedOrgImage} />
                   <CampaignComments collection="organizations" entryId={selectedOrg.id} authors={commentAuthors} />
-                  <Reputation organizationId={selectedOrg.id} director={campaign?.is_director} />
-                  <h4 style={{ margin: "0 0 0.75rem" }}>{t('organizations.membersSection')}</h4>
-                  {allies.filter((a) => a.organization_id === selectedOrg.id).length === 0 ? (
-                    <p style={{ margin: 0 }}>{t('organizations.noMembers')}</p>
-                  ) : (
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem" }}>
-                      {allies.filter((a) => a.organization_id === selectedOrg.id).map((ally) => (
-                        <div key={ally.id} style={{ display: "flex", alignItems: "center", gap: "0.6rem", padding: "0.5rem 0.75rem", border: "1px solid var(--gold-dark)", borderRadius: "var(--border-radius)", background: "rgba(255,255,255,0.45)" }}>
-                          {ally.image_path ? (
-                            <img src={ally.image_path} alt={ally.name} style={{ width: "36px", height: "36px", objectFit: "cover", borderRadius: "50%", border: "2px solid var(--gold-dark)" }} />
-                          ) : (
-                            <span style={{ fontSize: "1.4rem" }}><CircleUser aria-hidden="true" /></span>
-                          )}
-                          <div>
-                            <strong style={{ fontSize: "0.9rem" }}>{ally.name}</strong>
-                            {ally.role && <p style={{ margin: 0, fontSize: "0.78rem", color: "var(--ink-light)" }}>{ally.role}</p>}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
+                  <OrganizationMembers organization={selectedOrg} director={campaign?.is_director}
+                    allies={allies} characters={characters} companions={companions}
+                    onChanged={() => Promise.all([refreshAllies(), refreshCharacters()])}
+                    onOpen={(member) => {
+                      if (member.kind === "npc") {
+                        navigate("npcs");
+                        openRecord("npcs", "npc_id", member);
+                      } else {
+                        loadCharacterDetails(member);
+                        navigate("characters");
+                      }
+                    }} />
+                  <Reputation organizationId={selectedOrg.id} director={campaign?.is_director} weight={selectedOrg.reputation_weight}
+                    revision={reputationRevision} onWeightChange={refreshOrganizations} />
+                  <IndividualReputation organizationId={selectedOrg.id} director={campaign?.is_director}
+                    characters={campaign?.is_director ? characters : commentAuthors} onChanged={refreshReputation}
+                    onOpen={(row) => { loadCharacterDetails(row); navigate("characters"); }} />
                 </div>
               </div>
             )}
