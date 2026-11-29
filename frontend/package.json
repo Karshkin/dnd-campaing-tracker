@@ -11,7 +11,8 @@
     "test:chronicle": "node tests/chronicle.integration.mjs",
     "lint": "eslint src tests",
     "typecheck": "tsc -p tsconfig.json",
-    "test:design": "node tests/design.integration.mjs"
+    "test:design": "node tests/design.integration.mjs",
+    "test:portraits": "node tests/portraits.integration.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.119.2",
