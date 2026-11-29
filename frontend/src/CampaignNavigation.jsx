@@ -49,7 +49,8 @@ export function CampaignNavigation({ activeView, navigate, permitted }) {
     </button>
     <nav id={navigationId} className="sidebar-navigation" aria-label={t("sidebar.menu")}>
       {sections.map(([section, entries]) => {
-        const available = entries.filter(([, , permission, , level]) => permitted(permission, level));
+        const available = entries.filter(([view, , permission, , level]) =>
+          permitted(permission, level) || (view === "inventory" && permitted("characters")));
         return available.length > 0 && <NavigationGroup key={section} title={t(`sidebar.${section}`)}>
           {available.map(([view, label, , Icon]) => <NavigationItem key={view} label={t(`nav.${label}`)} Icon={Icon}
             current={view === activeView} onClick={() => { navigate(view); setMobileOpen(false); }} />)}

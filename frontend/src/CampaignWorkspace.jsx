@@ -234,7 +234,7 @@ export function CampaignAppearance({ campaign, images, onSaved }) {
         {cover && <img className="campaign-cover" src={cover} alt="" />}
         <div className="campaign-brand">
           <img className="campaign-logo" src={emblem || `${import.meta.env.BASE_URL}d20.png`} alt="" />
-          <h3>{draft.name}</h3>
+          <h3 className="campaign-identity-title">{draft.name}</h3>
         </div>
       </div>
       <form className="form campaign-settings-form" onSubmit={submit}>

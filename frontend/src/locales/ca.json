@@ -241,6 +241,22 @@
     "image": "Imatge de la fitxa {{number}}"
   },
   "characterSheet": {
+    "shareNewImages": "Comparteix les imatges noves amb la campanya",
+    "makePrivate": "Fes-la privada",
+    "shareImage": "Comparteix la imatge",
+    "closeViewer": "Tanca el visor",
+    "removePortrait": "Elimina el retrat",
+    "sections": {
+      "summary": "Resum",
+      "abilities": "Habilitats i equipament",
+      "inventory": "Inventari",
+      "story": "Història i notes",
+      "images": "Imatges"
+    },
+    "saveError": "No s’ha pogut desar la fitxa.",
+    "imageError": "No s’ha pogut gestionar la imatge.",
+    "previousImage": "Imatge anterior",
+    "nextImage": "Imatge següent",
     "privateFields": "Camps privats",
     "privacyHelp": "Els detalls es comparteixen per defecte amb la campanya. Marca els camps que només tu pots consultar. Si deixes l’enllaç de Nivel20 sense marcar, els administradors també el poden veure.",
     "privateTag": "Privat",

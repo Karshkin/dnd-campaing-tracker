@@ -17,7 +17,7 @@ import { CampaignNavigation } from "./CampaignNavigation";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from 'react-i18next';
 
-import { ImageGallery, CharacterSheet, defaultCharacterEmoji, SheetFields, sheetDraft } from "./CharacterSheet";
+import { ImageGallery, CharacterLightbox, CharacterSheet, defaultCharacterEmoji, SheetFields, sheetDraft } from "./CharacterSheet";
 import { CampaignEntryTools, EntryPrivacy } from "./CampaignEntryEditor";
 import { CampaignComments } from "./CampaignComments";
 import { GroupInventory } from "./GroupInventory";
@@ -187,6 +187,7 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
   const hasPagePermission = (pageKey, requiredLevel = "view") =>
     hasLevel(pagePermissions[pageKey], requiredLevel);
   const canManageAdmin = hasPagePermission("admin", "admin");
+  const canViewGroupInventory = hasPagePermission("tracker");
 
   // Campaign/Public data
   const [events, refreshEvents] = useCampaignData("/events", hasPagePermission("tracker"), setOperationError);
@@ -237,11 +238,14 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
   const [companions] = useCampaignData("/character-companions",
     hasPagePermission("characters") && !currentUser?.is_admin, setOperationError);
   const [selectedCharacterRecord, setSelectedCharacter] = useState(null);
-  const selectedCharacter = characters.find((row) => row.id === selectedCharacterRecord?.id) ?? null;
-  const ownsSelectedCharacter = selectedCharacter?.user_id === currentUser?.id;
+  const selectedCharacter = [...characters, ...companions].find((row) => row.id === selectedCharacterRecord?.id) ?? null;
+  const ownsSelectedCharacter = Boolean(userId && selectedCharacter?.user_id === userId);
+  const [characterSection, setCharacterSection] = useState("summary");
+  const [editingCharacter, setEditingCharacter] = useState(false);
   const canEditSelectedCharacter = ownsSelectedCharacter && hasPagePermission("characters", "edit");
   const [createIntent, setCreateIntent] = useState(null);
-  const [inventoryTab, setInventoryTab] = useState("group");
+  const [inventoryTab, setInventoryTab] = useState(() => /^#\/?resources$/.test(window.location.hash) ? "group" : null);
+  const visibleInventoryTab = canViewGroupInventory ? inventoryTab ?? (commentAuthors.length ? "personal" : "group") : "personal";
   const [characterDiary, setCharacterDiary] = useState({ loading: true, entries: [] });
 
   // Form drafts
@@ -383,7 +387,6 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
       correspondence: ["tracker", "view"],
       investigation: ["tracker", "view"],
       chronicle: ["tracker", "view"],
-      inventory: ["tracker", "view"],
       merchants: ["tracker", "view"],
       characters: ["characters", "view"],
       bestiary: ["bestiary", "view"],
@@ -398,6 +401,10 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
     }
     if (!isAuthenticated || !currentUser) return;
 
+    if (activeView === "inventory" && !hasPagePermission("tracker") && !hasPagePermission("characters")) {
+      navigate("tracker");
+      return;
+    }
     const config = requiredPermissions[activeView];
     if (!config) {
       return;
@@ -477,8 +484,9 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
 
   const saveCharacterSheet = async (characterId, draft) => {
     const result = await request(`/characters/${characterId}`, { method: "PUT", body: draft });
-    if (result.ok) await refreshCharacters();
-    return result.ok;
+    if (!result.ok) throw new Error(await readErrorMessage(result, t("characterSheet.saveError")));
+    await refreshCharacters();
+    return true;
   };
 
   const uploadCharacterImage = async (characterId, file) => {
@@ -489,6 +497,7 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
       body: fd,
     });
     if (response.ok) refreshCharacters();
+    else setOperationError(await readErrorMessage(response, t("characterSheet.imageError")));
   };
 
   // Characters: Upload Sheet
@@ -524,6 +533,11 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
   const characterDetailRequest = useRef(0);
   const loadCharacterDetails = async (character) => {
     const requestId = ++characterDetailRequest.current;
+    if (selectedCharacter?.id !== character.id) {
+      setCharacterSection("summary");
+      setEditingCharacter(false);
+      setCharDiaryDraft({ title: "", content: "" });
+    }
     setSelectedCharacter(character);
     setCharacterDiary({ loading: true, entries: [] });
     const diaryResponse = await request(`/characters/${character.id}/diary`);
@@ -986,7 +1000,7 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
     <CreationIntent.Provider value={createIntent ? { action: createIntent, acknowledge: () => setCreateIntent(null) } : null}>
     <AppShell theme={campaign?.theme} accent={campaign?.accent} page={activeView}
       sidebar={isAuthenticated ? <CampaignNavigation activeView={activeView} navigate={navigate} permitted={hasPagePermission} /> : null}
-      header={<AppHeader campaign={campaign} emblem={images[campaign?.emblem_path]}
+      header={<AppHeader campaign={campaign} emblem={images[campaign?.emblem_path]} cover={images[campaign?.cover_path]}
         selector={campaign && <CampaignSelector campaign={campaign} campaigns={campaigns} isSuperadmin={isSuperadmin} />}
         user={currentUser?.username} entries={searchEntries} notices={notices} createActions={createActions}
         onCreate={({ action, view }) => {
@@ -1317,16 +1331,16 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
           characters={characters} npcs={allies} factions={organizations} />
       )}
 
-      {activeView === "inventory" && isAuthenticated && hasPagePermission("tracker") && (
+      {activeView === "inventory" && isAuthenticated && (canViewGroupInventory || hasPagePermission("characters")) && (
         <section className="inventory-page">
           <PageHeader title={t("nav.inventory")} />
           <div className="inventory-tabs row" role="group" aria-label={t("nav.inventory")}>
-            <button type="button" aria-pressed={inventoryTab === "group"} onClick={() => setInventoryTab("group")}>{t("nav.inventoryGroup")}</button>
-            {hasPagePermission("characters") && <button type="button" aria-pressed={inventoryTab === "personal"}
+            {canViewGroupInventory && <button type="button" aria-pressed={visibleInventoryTab === "group"} onClick={() => setInventoryTab("group")}>{t("nav.inventoryGroup")}</button>}
+            {hasPagePermission("characters") && <button type="button" aria-pressed={visibleInventoryTab === "personal"}
               onClick={() => setInventoryTab("personal")}>{t("nav.inventoryPersonal")}</button>}
           </div>
-          {inventoryTab === "personal" && hasPagePermission("characters")
-            ? <PersonalInventory characters={commentAuthors} editable={hasPagePermission("characters", "edit")} />
+          {visibleInventoryTab === "personal" && hasPagePermission("characters")
+            ? <PersonalInventory groupAccess={canViewGroupInventory} characters={commentAuthors} editable={hasPagePermission("characters", "edit")} />
             : <>
               <GroupInventory userId={userId} director={campaign?.is_director} revision={closedSessions}
             characters={campaign?.is_director ? characters : commentAuthors} />
@@ -1335,7 +1349,7 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
         </section>
       )}
 
-      {activeView === "inventory" && inventoryTab === "group" && isAuthenticated && hasPagePermission("tracker") && (
+      {activeView === "inventory" && visibleInventoryTab === "group" && isAuthenticated && hasPagePermission("tracker") && (
         <section className="campaign-section inventory-resources">
           <details className="card">
             <summary>{t('resources.title')}</summary>
@@ -1510,7 +1524,7 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
                         <img
                           src={char.image_path}
                           alt={char.name}
-                          onClick={() => setSelectedCharacterImage(char.image_path)}
+                          onClick={() => setSelectedCharacterImage(char.image_path)} tabIndex={0} role="button" onKeyDown={(event) => { if (["Enter", " "].includes(event.key)) { event.preventDefault(); setSelectedCharacterImage(char.image_path); } }}
                           style={{ width: "48px", height: "48px", objectFit: "cover", borderRadius: "50%", cursor: "pointer", border: "2px solid #8b4513", flexShrink: 0 }}
                           title={t('common.clickToView')}
                         />
@@ -1556,17 +1570,14 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
                       <ul className="character-companion-grid">
                         {companions.map((companion) => (
                           <li key={companion.id}>
-                            <span className="character-companion-emoji" aria-hidden="true">{companion.emoji || defaultCharacterEmoji}</span>
+                            {companion.image_path ? <button type="button" className="character-thumb" onClick={() => setSelectedCharacterImage(companion.image_path)}>
+                              <img src={companion.image_path} alt={companion.name} />
+                            </button> : <span className="character-companion-emoji" aria-hidden="true">{companion.emoji || defaultCharacterEmoji}</span>}
                             <div>
                               <strong>{companion.name}</strong>
                               <span>{[companion.race, companion.character_class, `${t("characters.lvl")} ${companion.level}`].filter(Boolean).join(" · ")}</span>
                               <small>{t("characters.owner", { name: companion.owner_name })}</small>
-                              <details className="companion-sheet-details">
-                                <summary>{t("characterSheet.title")}</summary>
-                                <CharacterSheet character={companion} editable={false} />
-                                <Achievements characterId={companion.id} />
-                                <CampaignComments collection="characters" entryId={companion.id} authors={commentAuthors} />
-                              </details>
+                              <button type="button" onClick={() => loadCharacterDetails(companion)}>{t("common.view")} · {companion.name}</button>
                             </div>
                           </li>
                         ))}
@@ -1587,14 +1598,14 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
                         <img
                           src={selectedCharacter.image_path}
                           alt={selectedCharacter.name}
-                          onClick={() => setSelectedCharacterImage(selectedCharacter.image_path)}
+                          onClick={() => setSelectedCharacterImage(selectedCharacter.image_path)} tabIndex={0} role="button" onKeyDown={(event) => { if (["Enter", " "].includes(event.key)) { event.preventDefault(); setSelectedCharacterImage(selectedCharacter.image_path); } }}
                           style={{ width: "96px", height: "96px", objectFit: "cover", borderRadius: "50%", cursor: "pointer", border: "3px solid #8b4513" }}
                           title={t('common.clickToView')}
                         />
                         {canEditSelectedCharacter && (
                           <label style={{ fontSize: "0.8rem", cursor: "pointer", color: "var(--ink-mid)" }} title={t('common.replaceImage')}>
                             {t('common.replace')}
-                            <input type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => { if (e.target.files[0]) uploadCharacterImage(selectedCharacter.id, e.target.files[0]); }} />
+                            <input type="file" accept="image/*" className="character-portrait-file" onChange={(e) => { if (e.target.files[0]) uploadCharacterImage(selectedCharacter.id, e.target.files[0]); }} />
                           </label>
                         )}
                       </div>
@@ -1603,7 +1614,7 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
                         <label style={{ width: "96px", height: "96px", border: "2px dashed #8b4513", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", flexDirection: "column", gap: "0.25rem", fontSize: "0.75rem", color: "var(--ink-mid)" }} title={t('characters.addPortraitShort')}>
                           <span className="character-profile-emoji">{selectedCharacter.emoji || defaultCharacterEmoji}</span>
                           <span>{t('characters.addPortraitShort')}</span>
-                          <input type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => { if (e.target.files[0]) uploadCharacterImage(selectedCharacter.id, e.target.files[0]); }} />
+                          <input type="file" accept="image/*" className="character-portrait-file" onChange={(e) => { if (e.target.files[0]) uploadCharacterImage(selectedCharacter.id, e.target.files[0]); }} />
                         </label>
                       ) : (
                         <span style={{ width: "96px", height: "96px", borderRadius: "50%", border: "2px solid #ddd", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "2rem" }}>{selectedCharacter.emoji || defaultCharacterEmoji}</span>
@@ -1627,37 +1638,45 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
                         <Castle aria-hidden="true" /> {organizations.find((o) => o.id === selectedCharacter.organization_id).name}
                       </span>
                     )}
+                    {canEditSelectedCharacter && <button type="button" className="character-edit-action"
+                      onClick={() => setEditingCharacter(true)}>{t("characterSheet.edit")}</button>}
                   </div>
                 </div>
 
-                <CharacterSheet key={`sheet-${selectedCharacter.id}`} character={selectedCharacter} editable={canEditSelectedCharacter}
-                  onSave={(draft) => saveCharacterSheet(selectedCharacter.id, draft)} />
+                <div className="character-sections" role="group" aria-label={t("characterSheet.title")}>
+                  {["summary", "abilities", ...(ownsSelectedCharacter ? ["inventory"] : []), "story", "images"].map((section) =>
+                    <button type="button" key={section} aria-pressed={characterSection === section}
+                      onClick={() => setCharacterSection(section)}>{t(`characterSheet.sections.${section}`)}</button>)}
+                </div>
+                <CharacterSheet key={selectedCharacter.id} character={selectedCharacter} editable={canEditSelectedCharacter}
+                  section={characterSection} editing={editingCharacter} onEditingChange={setEditingCharacter}
+                  organizations={organizations} onSave={(draft) => saveCharacterSheet(selectedCharacter.id, draft)} />
 
-                <Achievements key={`achievements-${selectedCharacter.id}`} characterId={selectedCharacter.id}
-                  director={campaign?.is_director} characters={[selectedCharacter]} />
-                <CampaignComments key={`comments-${selectedCharacter.id}`} collection="characters"
-                  entryId={selectedCharacter.id} authors={commentAuthors} />
-
-                {(ownsSelectedCharacter || currentUser?.is_admin) && (
+                {characterSection === "summary" && <>
+                  <Achievements key={`achievements-${selectedCharacter.id}`} characterId={selectedCharacter.id}
+                    director={campaign?.is_director} characters={[selectedCharacter]} />
+                  <CampaignComments key={`comments-${selectedCharacter.id}`} collection="characters"
+                    entryId={selectedCharacter.id} authors={commentAuthors} />
+                </>}
+                {characterSection === "images" && <>
                   <ImageGallery key={`gallery-${selectedCharacter.id}`} path={`/characters/${selectedCharacter.id}/gallery`}
-                    editable={canEditSelectedCharacter} api={request} onView={setSelectedCharacterImage} />
-                )}
-
-                {canEditSelectedCharacter && (
-                  <section className="character-sheet-panel">
+                    editable={canEditSelectedCharacter || campaign?.is_director} manageVisibility api={request} onView={setSelectedCharacterImage} />
+                  {canEditSelectedCharacter && <section className="character-sheet-panel">
+                    {selectedCharacter.image_path && <button type="button" onClick={async () => {
+                      if (!window.confirm(t("characterSheet.confirmRemoveImage"))) return;
+                      const response = await request(`/characters/${selectedCharacter.id}/image`, { method: "DELETE" });
+                      if (response.ok) await refreshCharacters();
+                    }}>{t("characterSheet.removePortrait")}</button>}
                     <h4>{t('characters.uploadSheet')}</h4>
-                    <input
-                      type="file"
-                      accept=".pdf,.png,.jpg,.jpeg"
-                      onChange={(e) => e.target.files[0] && uploadCharacterSheet(selectedCharacter.id, e.target.files[0])}
-                    />
-                  </section>
-                )}
+                    <input type="file" accept=".pdf,.png,.jpg,.jpeg"
+                      onChange={(e) => e.target.files[0] && uploadCharacterSheet(selectedCharacter.id, e.target.files[0])} />
+                    {selectedCharacter.sheet_file_path && <a href={selectedCharacter.sheet_file_path} target="_blank" rel="noreferrer">{t("characters.sheet")}</a>}
+                  </section>}
+                </>}
+                {characterSection === "inventory" && ownsSelectedCharacter &&
+                  <CharacterInventory key={selectedCharacter.id} character={selectedCharacter} groupAccess={canViewGroupInventory} editable={canEditSelectedCharacter} />}
 
-                {ownsSelectedCharacter && <CharacterInventory key={`inventory-${selectedCharacter.id}`}
-                  character={selectedCharacter} editable={canEditSelectedCharacter} />}
-
-                <section className="character-sheet-panel">
+                {characterSection === "story" && (ownsSelectedCharacter || currentUser?.is_admin) && <section className="character-sheet-panel">
                   <h4>{t('characters.diary')}</h4>
                   {canEditSelectedCharacter && (
                     <ActionDialog label={t("diary.add")}>
@@ -1696,7 +1715,7 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
                       ))}
                     </ul>
                   )}
-                </section>
+                </section>}
               </div>
             )}
           </article>
@@ -1854,11 +1873,7 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
         </div>
       )}
 
-      {selectedCharacterImage && (
-        <div onClick={() => setSelectedCharacterImage(null)} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.85)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, cursor: "zoom-out" }}>
-          <img src={selectedCharacterImage} alt={t("common.imageLabel")} style={{ maxWidth: "90vw", maxHeight: "90vh", borderRadius: "6px", boxShadow: "0 4px 32px rgba(0,0,0,0.6)" }} />
-        </div>
-      )}
+      {selectedCharacterImage && <CharacterLightbox selection={selectedCharacterImage} close={() => setSelectedCharacterImage(null)} />}
 
       {/* ORGANIZATIONS VIEW */}
       {activeView === "organizations" && hasPagePermission("organizations") ? (
@@ -2140,7 +2155,7 @@ function Campaign({ session, campaign, campaigns = [], images = {}, isSuperadmin
       {/* ADMIN VIEW (/admin) */}
       {activeView === "admin" && isAuthenticated && hasPagePermission("admin", "admin") ? (
         <section className="admin-page">
-          {currentUser?.is_admin && campaign && (
+          {campaign?.is_director && (
             <CampaignAppearance campaign={campaign} images={images} onSaved={onSaved} />
           )}
           <article className="admin-directory">

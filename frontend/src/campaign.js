@@ -222,7 +222,7 @@ async function createMap(form) {
 }
 
 const galleryConfigs = {
-  characters: { table: "character_gallery", parent: "character_id", bucket: "character-gallery" },
+  characters: { table: "character_gallery", parent: "character_id", bucket: "character-gallery", visibility: true },
   creatures: { table: "campaign_entry_images", parent: "creature_id", bucket: "campaign-entry-images", section: "bestiary" },
   allies: { table: "campaign_entry_images", parent: "ally_id", bucket: "campaign-entry-images", section: "npcs" },
   organizations: { table: "campaign_entry_images", parent: "organization_id", bucket: "campaign-entry-images", section: "organizations" },
@@ -232,14 +232,14 @@ async function galleryRows(config, entryId) {
   const rows = [];
   const size = 1000;
   for (let offset = 0; ; offset += size) {
-    const page = await value(supabase.from(config.table).select("id,object_path")
+    const page = await value(supabase.from(config.table).select(config.visibility ? "id,object_path,shared" : "id,object_path")
       .eq(config.parent, entryId).order("id", { ascending: false }).range(offset, offset + size - 1));
     rows.push(...page);
     if (page.length < size) return rows;
   }
 }
 
-async function entryGallery(config, entryId, imageId, method, file) {
+async function entryGallery(config, entryId, imageId, method, input) {
   const storage = supabase.storage.from(config.bucket);
   const gallery = supabase.from(config.table);
 
@@ -250,7 +250,7 @@ async function entryGallery(config, entryId, imageId, method, file) {
       const batch = rows.slice(offset, offset + 100);
       const signed = await value(storage.createSignedUrls(batch.map((row) => row.object_path), 900));
       const urls = new Map(signed.map((entry) => [entry.path, entry.signedUrl]));
-      images.push(...batch.map((row) => ({ id: row.id, url: urls.get(row.object_path) })));
+      images.push(...batch.map((row) => ({ id: row.id, url: urls.get(row.object_path), shared: row.shared })));
     }
     return images;
   }
@@ -262,13 +262,21 @@ async function entryGallery(config, entryId, imageId, method, file) {
     return;
   }
 
+  if (method === "PUT" && config.visibility) {
+    return value(gallery.update({ shared: input.shared === true }).eq("id", imageId)
+      .eq(config.parent, entryId).select("id").single());
+  }
+  const file = input instanceof FormData ? input.get("file") : input;
+  const visibility = config.visibility ? { shared: input instanceof FormData && input.get("shared") === "true" } : {};
   const extension = fileExtension(file, "gallery");
   const { session } = await value(supabase.auth.getSession());
   if (!session) throw new Error("Authentication required");
-  const objectPath = `${config.section ?? session.user.id}/${entryId}/${crypto.randomUUID()}.${extension}`;
+  const owner = config.section ?? await value(supabase.rpc("character_gallery_owner", { target: Number(entryId) }));
+  if (!owner) throw new Error("Character gallery is unavailable");
+  const objectPath = `${owner}/${entryId}/${crypto.randomUUID()}.${extension}`;
   await value(storage.upload(objectPath, file));
   try {
-    return await value(gallery.insert({ [config.parent]: Number(entryId), object_path: objectPath }).select("id").single());
+    return await value(gallery.insert({ [config.parent]: Number(entryId), object_path: objectPath, ...visibility }).select("id").single());
   } catch (error) {
     await removeFiles([objectPath], storage);
     throw error;
@@ -305,7 +313,12 @@ async function dispatch(path, method, body) {
   const location = new URL(path, "https://campaign.invalid");
   const [collection, id, action, key] = location.pathname.slice(1).split("/");
   if (collection === "character-companions" && method === "GET") {
-    return listRows(supabase.rpc("list_shared_character_sheets"), "name", true);
+    const [rows, portraits] = await Promise.all([
+      listRows(supabase.rpc("list_shared_character_sheets"), "name", true),
+      value(supabase.rpc("shared_character_portraits")),
+    ]);
+    const paths = new Map(portraits.map(({ id, image_path }) => [id, image_path]));
+    return signMedia(rows.map((row) => ({ ...row, image_path: paths.get(row.id) })));
   }
   if (action === "gallery" && Object.hasOwn(galleryConfigs, collection)) {
     return entryGallery(galleryConfigs[collection], id, key, method, body);
@@ -560,6 +573,19 @@ export const treasury = {
       items: ["inventory_group_contributions", "name"],
       history: ["treasury_history", "created_at"],
     }).map(async ([key, [table, order]]) => [key, await campaignChronicle.list(table, order, filters)])));
+  },
+  adjustPersonalCoins(characterId, coin, amount) {
+    return value(supabase.rpc("adjust_personal_coin", { target: characterId, coin, amount }));
+  },
+  async setPersonalArtwork(item, file) {
+    let path = null;
+    if (file) {
+      const extension = fileExtension(file, "cover");
+      if (!["png", "jpg", "webp", "gif", "avif"].includes(extension)) throw new Error("Formato de imagen no compatible");
+      path = `personal/${item.campaign_id}/${item.id}/${crypto.randomUUID()}.${extension}`;
+      await value(supabase.storage.from("inventory-artwork").upload(path, file));
+    }
+    return value(supabase.rpc("set_personal_artwork", { item: item.id, path, previous_path: item.artwork_path }));
   },
   personal(characterId) {
     return Promise.all([

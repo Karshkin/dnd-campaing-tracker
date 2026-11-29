@@ -241,6 +241,22 @@
     "image": "Imagen de la ficha {{number}}"
   },
   "characterSheet": {
+    "shareNewImages": "Compartir las imágenes nuevas con la campaña",
+    "makePrivate": "Hacer privada",
+    "shareImage": "Compartir imagen",
+    "closeViewer": "Cerrar visor",
+    "removePortrait": "Quitar retrato",
+    "sections": {
+      "summary": "Resumen",
+      "abilities": "Habilidades y equipo",
+      "inventory": "Inventario",
+      "story": "Historia y notas",
+      "images": "Imágenes"
+    },
+    "saveError": "No se pudo guardar la ficha.",
+    "imageError": "No se pudo gestionar la imagen.",
+    "previousImage": "Imagen anterior",
+    "nextImage": "Imagen siguiente",
     "privateFields": "Campos privados",
     "privacyHelp": "Los detalles se comparten por defecto con la campaña. Marca los campos que solo tú puedes consultar. El enlace de Nivel20, si lo dejas sin marcar, también lo pueden ver los administradores.",
     "privateTag": "Privado",
